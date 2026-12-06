@@ -15,8 +15,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -55,6 +57,7 @@ object SplitScreen {
             }
             return "ALLOW 'APPEAR ON TOP'"
         }
+        stripHidden = false   // opening the map from the dash always brings the strip back
         if (strip == null) showStrip(activity, dash, brightness) else setExpanded(activity, false)
         val intent = activity.packageManager.getLaunchIntentForPackage(pkg)!!
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -67,6 +70,7 @@ object SplitScreen {
             // An app last shown in a pop-up reopens in it until it's restarted (or the phone is).
             removeCap(activity)
             intent.putExtra(MOTONAV_EXTRA_STRIP_PX, stripHeight(activity))
+            intent.putExtra(MOTONAV_EXTRA_STRIP_HIDDEN, false)
         }
         return runCatching { activity.startActivity(intent, opts.toBundle()); null }
             .getOrElse { Log.w(TAG, "open $pkg failed", it); setExpanded(activity, true); "${app.label} WON'T OPEN" }
@@ -76,15 +80,52 @@ object SplitScreen {
     private const val MOTONAV_PKG = "au.motonav.app"
     private const val MOTONAV_ACTION_STRIP = "au.motonav.app.action.DASH_STRIP"
     private const val MOTONAV_EXTRA_STRIP_PX = "au.motonav.app.extra.DASH_STRIP_PX"
+    /** Sent with the height: the rider hid the strip from MotoNav. Its presence also tells MotoNav it can ask. */
+    private const val MOTONAV_EXTRA_STRIP_HIDDEN = "au.motonav.app.extra.DASH_STRIP_HIDDEN"
 
-    /** Tells MotoNav how much of the bottom of the screen the strip covers (0 = none). */
+    // MotoNav asks the dash to hide or show the strip (its tab at the bottom of the map).
+    const val ACTION_STRIP_VISIBLE = "com.husky701.dash.action.STRIP_VISIBLE"
+    const val EXTRA_VISIBLE = "com.husky701.dash.extra.VISIBLE"
+
+    /**
+     * Tells MotoNav how much of the bottom of the screen the strip covers (0 = none), and whether
+     * the rider has hidden it. Hidden, the height is still sent, so MotoNav knows the dash is there.
+     */
     private fun tellMotoNav(ctx: Context, px: Int) {
         runCatching {
-            ctx.sendBroadcast(Intent(MOTONAV_ACTION_STRIP).setPackage(MOTONAV_PKG).putExtra(MOTONAV_EXTRA_STRIP_PX, px))
+            ctx.sendBroadcast(Intent(MOTONAV_ACTION_STRIP).setPackage(MOTONAV_PKG)
+                .putExtra(MOTONAV_EXTRA_STRIP_PX, px)
+                .putExtra(MOTONAV_EXTRA_STRIP_HIDDEN, px > 0 && stripHidden))
         }
     }
 
-    private fun stripHeight(ctx: Context) = (screenHeight(ctx) * DashConfig.SPLIT_STRIP_FRACTION).toInt()
+    /** The rider hid the strip from MotoNav for a full-screen map. Its window stays (1 px, see-through, untouchable). */
+    var stripHidden = false
+        private set
+
+    private val visibilityReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != ACTION_STRIP_VISIBLE) return
+            setStripVisible(context, intent.getBooleanExtra(EXTRA_VISIBLE, true))
+        }
+    }
+    private var receiverOn = false
+
+    /** Hides the strip (MotoNav gets the whole screen) or brings it back. Only while it is a strip. */
+    fun setStripVisible(ctx: Context, visible: Boolean) {
+        if (strip == null || expanded) return
+        if (stripHidden == !visible) { tellMotoNav(ctx, stripHeight(ctx)); return }
+        stripHidden = !visible
+        setExpanded(ctx, false)
+    }
+
+    /** The strip's height in px. Worked out once (the dash is portrait only), so a broadcast receiver's
+     *  plain context never has to ask the window manager for the screen size. */
+    private var stripPx = 0
+    private fun stripHeight(ctx: Context): Int {
+        if (stripPx == 0) stripPx = (screenHeight(ctx) * DashConfig.SPLIT_STRIP_FRACTION).toInt()
+        return stripPx
+    }
 
     /**
      * Back to the full dash. The map app's pop-up window stays on top of every app (nothing an
@@ -143,6 +184,7 @@ object SplitScreen {
         val yield = !focus
         val v = strip ?: return
         val lp = stripParams ?: return
+        if (stripHidden && !expanded) return   // a hidden strip keeps out of the way
         // ALT_FOCUSABLE_IM with NOT_FOCUSABLE puts the strip under the keyboard instead of over it
         val f = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
         lp.flags = if (yield) lp.flags or f else lp.flags and f.inv()
@@ -157,11 +199,22 @@ object SplitScreen {
         val lp = stripParams ?: return
         expanded = full
         mapHasFocus = false
-        lp.height = if (full) WindowManager.LayoutParams.MATCH_PARENT else stripHeight(ctx)
-        if (!full) tellMotoNav(ctx, lp.height)
+        if (full) stripHidden = false   // the full dash always shows; the strip comes back after it
+        val hide = !full && stripHidden
+        lp.height = when {
+            full -> WindowManager.LayoutParams.MATCH_PARENT
+            hide -> 1                              // hidden: a 1 px see-through window, nothing drawn
+            else -> stripHeight(ctx)
+        }
+        lp.alpha = if (hide) 0f else 1f
+        v.visibility = if (hide) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        if (!full) tellMotoNav(ctx, stripHeight(ctx))
         // The overlay takes focus so it can hide the status and navigation bars, in both the full
         // dash and the strip. Touching the map still works, and the bars stay hidden.
-        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        // Hidden, it takes no touches and no focus: MotoNav (full screen) hides the bars itself.
+        val off = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        lp.flags = lp.flags and off.inv()
+        if (hide) lp.flags = lp.flags or off
         if (textBox) lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         if (Build.VERSION.SDK_INT >= 30) {
             // The strip stays pinned to the bottom edge even when the navigation bar is swiped in:
@@ -173,7 +226,7 @@ object SplitScreen {
         stripDash?.compact = !full
         cap?.visibility = if (full) android.view.View.GONE else android.view.View.VISIBLE
         runCatching { ctx.applicationContext.getSystemService(WindowManager::class.java).updateViewLayout(v, lp) }
-        if (Build.VERSION.SDK_INT >= 30) v.post {
+        if (!hide && Build.VERSION.SDK_INT >= 30) v.post {
             v.windowInsetsController?.let { c ->
                 c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 c.hide(android.view.WindowInsets.Type.systemBars())
@@ -235,6 +288,15 @@ object SplitScreen {
         v.setOnTouchListener { _, e -> onStripTouch(ctx, e); e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE }
         mapHasFocus = false
         textBox = false
+        stripHidden = false
+        if (!receiverOn) {
+            val filter = IntentFilter(ACTION_STRIP_VISIBLE)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(visibilityReceiver, filter, Context.RECEIVER_EXPORTED)
+                else ctx.registerReceiver(visibilityReceiver, filter)
+                receiverOn = true
+            }.onFailure { Log.w(TAG, "strip receiver failed", it) }
+        }
         wm.addView(v, lp)
         strip = v
         stripParams = lp
@@ -295,7 +357,9 @@ object SplitScreen {
         val app = ctx.applicationContext
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
         removeCap(app)
+        stripHidden = false
         tellMotoNav(app, 0)
+        if (receiverOn) { runCatching { app.unregisterReceiver(visibilityReceiver) }; receiverOn = false }
         strip = null
         stripParams = null
         stripDash = null
