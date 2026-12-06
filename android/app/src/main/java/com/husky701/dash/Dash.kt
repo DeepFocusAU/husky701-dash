@@ -41,10 +41,14 @@ class Dash(
      * The map app shown above the tacho in split screen. The first installed package is used.
      * MotoNav (github.com/DeepFocusAU/motonav, offline topo and turn-by-turn) is the default and
      * replaces Gaia GPS; Google Maps stays one swipe away.
+     * popup = opened in a Samsung pop-up window sized to fit above the strip, with a black cap over
+     * the status bar. Both run full screen instead, under the strip: no black band, and swapping
+     * always works (Samsung keeps pop-ups above full-screen apps, and an app can't close another
+     * app's pop-up). MotoNav keeps its controls above the strip; Google Maps' bottom bar sits under it.
      */
-    enum class MapApp(val label: String, val packages: List<String>) {
-        MOTONAV("MOTONAV", listOf("au.motonav.app")),
-        GOOGLE("GOOGLE MAPS", listOf("com.google.android.apps.maps")),
+    enum class MapApp(val label: String, val packages: List<String>, val popup: Boolean) {
+        MOTONAV("MOTONAV", listOf("au.motonav.app"), popup = false),
+        GOOGLE("GOOGLE MAPS", listOf("com.google.android.apps.maps"), popup = false),
     }
 
     enum class Source(val label: String) { LIVE("LIVE (BLE)"), SIM("SIM") }

@@ -2,9 +2,11 @@
 // bottom DashConfig.SPLIT_STRIP_FRACTION of the screen.
 //
 // Android's own split screen can't do this: on the Note 10 its divider only snaps to 50/50 or
-// about 60/40, and an app can't close it. So the map app runs full screen and the dash lays its
-// strip over the bottom of the screen as an overlay window. A foreground service keeps the
-// Bluetooth link and the phone GPS running while the map app is in front.
+// about 60/40, and an app can't close it. So the dash lays its strip over the bottom of the screen
+// as an overlay window, and the map app runs full screen under it (Dash.MapApp.popup = false), or
+// in a Samsung pop-up window sized to fit above it (popup = true). MotoNav is told the strip's
+// height (launch extra and broadcast, see DashStrip in MotoNav) and keeps its controls above it. A foreground service keeps the Bluetooth link and the phone GPS
+// running while the map app is in front.
 package com.husky701.dash
 
 import android.app.Activity
@@ -56,9 +58,34 @@ object SplitScreen {
         if (strip == null) showStrip(activity, dash, brightness) else setExpanded(activity, false)
         val intent = activity.packageManager.getLaunchIntentForPackage(pkg)!!
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val opts = ActivityOptions.makeBasic().setLaunchBounds(mapBounds(activity))
+        val opts = ActivityOptions.makeBasic()
+        if (app.popup) {
+            opts.setLaunchBounds(mapBounds(activity))
+            addCap(activity)
+        } else {
+            // Full screen, under the strip: no pop-up, so no handle bar to cover either.
+            // An app last shown in a pop-up reopens in it until it's restarted (or the phone is).
+            removeCap(activity)
+            intent.putExtra(MOTONAV_EXTRA_STRIP_PX, stripHeight(activity))
+        }
         return runCatching { activity.startActivity(intent, opts.toBundle()); null }
             .getOrElse { Log.w(TAG, "open $pkg failed", it); setExpanded(activity, true); "${app.label} WON'T OPEN" }
+    }
+
+    // MotoNav's side of the strip handshake (au.motonav.app.DashStrip).
+    private const val MOTONAV_PKG = "au.motonav.app"
+    private const val MOTONAV_ACTION_STRIP = "au.motonav.app.action.DASH_STRIP"
+    private const val MOTONAV_EXTRA_STRIP_PX = "au.motonav.app.extra.DASH_STRIP_PX"
+
+    /** Tells MotoNav how much of the bottom of the screen the strip covers (0 = none). */
+    private fun tellMotoNav(ctx: Context, px: Int) {
+        runCatching {
+            ctx.sendBroadcast(Intent(MOTONAV_ACTION_STRIP).setPackage(MOTONAV_PKG).putExtra(MOTONAV_EXTRA_STRIP_PX, px))
+        }
+    }
+
+    private fun stripHeight(ctx: Context) = (screenHeight(ctx) * DashConfig.SPLIT_STRIP_FRACTION).toInt()
+onFailure { Log.i(TAG, "full-screen launch mode not available: $it") }
     }
 
     /**
@@ -132,14 +159,16 @@ object SplitScreen {
         val lp = stripParams ?: return
         expanded = full
         mapHasFocus = false
-        lp.height = if (full) WindowManager.LayoutParams.MATCH_PARENT
-                    else (screenHeight(ctx) * DashConfig.SPLIT_STRIP_FRACTION).toInt()
+        lp.height = if (full) WindowManager.LayoutParams.MATCH_PARENT else stripHeight(ctx)
+        if (!full) tellMotoNav(ctx, lp.height)
         // The overlay takes focus so it can hide the status and navigation bars, in both the full
         // dash and the strip. Touching the map still works, and the bars stay hidden.
         lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         if (textBox) lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         if (Build.VERSION.SDK_INT >= 30) {
-            lp.fitInsetsTypes = if (full) 0 else android.view.WindowInsets.Type.systemBars()
+            // The strip stays pinned to the bottom edge even when the navigation bar is swiped in:
+            // the map above was sized for that edge, and a strip that moved up would cover its buttons.
+            lp.fitInsetsTypes = 0
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         v.compact = !full
@@ -214,7 +243,6 @@ object SplitScreen {
         stripDash = dash
         expanded = false
         dash.compact = true
-        addCap(activity)
         setExpanded(activity, false)
         val svc = Intent(ctx, StripService::class.java)
         if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc) else ctx.startService(svc)
@@ -222,13 +250,19 @@ object SplitScreen {
 
     private var cap: android.view.View? = null
 
+    private fun removeCap(ctx: Context) {
+        val c = cap ?: return
+        runCatching { ctx.applicationContext.getSystemService(WindowManager::class.java).removeView(c) }
+        cap = null
+    }
+
     /**
      * A thin bar over the status bar and the pop-up's handle bar. It takes the touches there, so
      * the map window can't be dragged, resized, minimised or closed from its handle bar. The strip
      * does the same along the bottom edge; the sides are the screen edges.
      */
     private fun addCap(activity: Activity) {
-        if (cap != null) return
+        cap?.let { it.visibility = if (expanded) android.view.View.GONE else android.view.View.VISIBLE; return }
         val ctx = activity.applicationContext
         var top = 0
         if (Build.VERSION.SDK_INT >= 30) top = activity.windowManager.currentWindowMetrics.windowInsets
@@ -262,8 +296,8 @@ object SplitScreen {
         val v = strip ?: return
         val app = ctx.applicationContext
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
-        cap?.let { c -> runCatching { app.getSystemService(WindowManager::class.java).removeView(c) } }
-        cap = null
+        removeCap(app)
+        tellMotoNav(app, 0)
         strip = null
         stripParams = null
         stripDash = null

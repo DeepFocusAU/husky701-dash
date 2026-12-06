@@ -61,7 +61,7 @@ class MainActivity : Activity(), Dash.Platform {
         set(v) { prefs.edit().putString("mapApp", v).apply() }
 
     override fun openSplit(app: Dash.MapApp): String? =
-        SplitScreen.open(this, dash, app, brightness).also { if (it == null) prefs.edit().putInt("popupBoot", bootCount).apply() }
+        SplitScreen.open(this, dash, app, brightness).also { if (it == null && app.popup) prefs.edit().putInt("popupBoot", bootCount).apply() }
 
     // Pop-ups don't survive a reboot, so "a map pop-up was opened" is remembered per boot.
     private val bootCount get() = android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
@@ -141,6 +141,9 @@ class MainActivity : Activity(), Dash.Platform {
         // activity. If the dash restarted with a pop-up still open, the dash goes straight to the overlay.
         if (!SplitScreen.showing && prefs.getInt("popupBoot", -1) == bootCount && hasPermissions() &&
             android.provider.Settings.canDrawOverlays(this)) SplitScreen.cover(this, dash, brightness)
+        // A full-screen map app left (Back, or it closed): the dash is in front again, so show it
+        // all rather than the strip over an empty screen.
+        else if (SplitScreen.stripMode && !dash.mapApp.popup) SplitScreen.cover(this, dash, brightness)
         updateCompact()
         hideSystemBars()
         Appliance.configure(this)   // as device owner it grants its own permissions
