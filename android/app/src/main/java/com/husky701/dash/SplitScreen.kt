@@ -85,8 +85,6 @@ object SplitScreen {
     }
 
     private fun stripHeight(ctx: Context) = (screenHeight(ctx) * DashConfig.SPLIT_STRIP_FRACTION).toInt()
-onFailure { Log.i(TAG, "full-screen launch mode not available: $it") }
-    }
 
     /**
      * Back to the full dash. The map app's pop-up window stays on top of every app (nothing an
