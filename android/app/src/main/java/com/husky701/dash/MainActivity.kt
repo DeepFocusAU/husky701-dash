@@ -57,7 +57,7 @@ class MainActivity : Activity(), Dash.Platform {
     override val applianceText: String get() = Appliance.describe(this)
 
     override var mapAppName: String
-        get() = prefs.getString("mapApp", Dash.MapApp.GOOGLE.name)!!
+        get() = prefs.getString("mapApp", Dash.MapApp.MOTONAV.name)!!
         set(v) { prefs.edit().putString("mapApp", v).apply() }
 
     override fun openSplit(app: Dash.MapApp): String? =

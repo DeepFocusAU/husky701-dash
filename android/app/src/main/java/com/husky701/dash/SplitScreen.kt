@@ -1,4 +1,4 @@
-// SplitScreen.kt - map app (Google Maps or Gaia GPS) on top, minimalist tacho strip on the
+// SplitScreen.kt - map app (MotoNav or Google Maps) on top, minimalist tacho strip on the
 // bottom DashConfig.SPLIT_STRIP_FRACTION of the screen.
 //
 // Android's own split screen can't do this: on the Note 10 its divider only snaps to 50/50 or

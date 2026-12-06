@@ -184,7 +184,7 @@ class ModelsTest {
         override var sourceName = "SIM"
         override var brightnessIndex = 2
         override var showThrottle = true
-        override var mapAppName = "GOOGLE"
+        override var mapAppName = "MOTONAV"
         var split: Dash.MapApp? = null
         override fun openSplit(app: Dash.MapApp): String? { split = app; return null }
         override fun closeSplit() { split = null }
@@ -238,15 +238,15 @@ class ModelsTest {
     @Test fun splitScreenTaps() {
         val p = FakePlatform()
         val d = makeDash(platform = p)
-        d.onTaps(4)                                             // Main: open split with Google Maps
-        assertEquals(Dash.MapApp.GOOGLE, p.split)
+        d.onTaps(4)                                             // Main: open split with MotoNav
+        assertEquals(Dash.MapApp.MOTONAV, p.split)
         d.compact = true
         d.onTaps(1)                                             // no page change in the strip
         assertEquals(Dash.Page.MAIN, d.page)
         assertTrue(d.compactSwap)
-        d.onTaps(2)                                             // switch to Gaia, remembered
-        assertEquals(Dash.MapApp.GAIA, p.split)
-        assertEquals("GAIA", p.mapAppName)
+        d.onTaps(2)                                             // switch to Google Maps, remembered
+        assertEquals(Dash.MapApp.GOOGLE, p.split)
+        assertEquals("GOOGLE", p.mapAppName)
         d.onTaps(4)
         assertNull(p.split)
     }

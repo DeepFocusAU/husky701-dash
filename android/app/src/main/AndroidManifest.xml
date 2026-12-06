@@ -27,8 +27,7 @@
     <!-- The map apps the split screen opens above the tacho. -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
-        <package android:name="com.trailbehind.android.gaiagps.pro" />
-        <package android:name="com.trailbehind.android.gaiagps" />
+        <package android:name="au.motonav.app" />
     </queries>
 
     <application

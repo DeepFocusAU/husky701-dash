@@ -37,10 +37,14 @@ class Dash(
         var wifiPass: String
     }
 
-    /** The map app shown above the tacho in split screen. The first installed package is used. */
+    /**
+     * The map app shown above the tacho in split screen. The first installed package is used.
+     * MotoNav (github.com/DeepFocusAU/motonav, offline topo and turn-by-turn) is the default and
+     * replaces Gaia GPS; Google Maps stays one swipe away.
+     */
     enum class MapApp(val label: String, val packages: List<String>) {
+        MOTONAV("MOTONAV", listOf("au.motonav.app")),
         GOOGLE("GOOGLE MAPS", listOf("com.google.android.apps.maps")),
-        GAIA("GAIA GPS", listOf("com.trailbehind.android.gaiagps.pro", "com.trailbehind.android.gaiagps")),
     }
 
     enum class Source(val label: String) { LIVE("LIVE (BLE)"), SIM("SIM") }
@@ -85,7 +89,7 @@ class Dash(
     /** Split screen: 1 tap swaps coolant and battery out of turn. */
     var compactSwap = false
         private set
-    var mapApp: MapApp = runCatching { MapApp.valueOf(platform.mapAppName) }.getOrDefault(MapApp.GOOGLE)
+    var mapApp: MapApp = runCatching { MapApp.valueOf(platform.mapAppName) }.getOrDefault(MapApp.MOTONAV)
         private set
 
     private var toastText = ""
