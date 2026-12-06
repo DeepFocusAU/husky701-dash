@@ -48,16 +48,16 @@ The node's piezo taps (if fitted) still work: 1 tap = next page, 2 = page action
 
 ## Split screen (map app + tacho strip)
 
-**Swipe down** on any page to open **Google Maps** (default) or **Gaia GPS** sized to fit between the status bar and a minimalist tacho strip on the bottom 20% of the screen (`SPLIT_STRIP_FRACTION` in `DashConfig.kt`). The strip has the same content as the ESP32 dash's main screen, in this app's styling:
+**Swipe down** on any page to open **[MotoNav](https://github.com/DeepFocusAU/motonav)** (default) or **Google Maps** sized to fit between the status bar and a minimalist tacho strip on the bottom 20% of the screen (`SPLIT_STRIP_FRACTION` in `DashConfig.kt`). The strip has the same content as the ESP32 dash's main screen, in this app's styling:
 - horizontal tacho (blue to 6500, amber, red from 7500) with the rpm above it
 - gear, with shift-up and shift-down arrows (shift lights flash 5 times a second, `SHIFT_FLASH_MS`)
 - coolant and battery volts taking turns (15 s each) above the clock; both show if either is bad
 - road speed
 
-**In map view the strip is the only page.** On the strip, **swipe left or right** to switch between Google Maps and Gaia GPS, and **swipe up** to go back to the full dash.
+**In map view the strip is the only page.** On the strip, **swipe left or right** to switch between MotoNav and Google Maps, and **swipe up** to go back to the full dash.
 
 **Touch on the strip:**
-- the speed panel (**MAPS ⇄** or **GAIA ⇄**): switch between Google Maps and Gaia GPS (remembered), the same as a sideways swipe
+- the speed panel: switch between MotoNav and Google Maps (remembered), the same as a sideways swipe
 
 Brightness is on the Diagnostics page. The node's piezo taps also work on the strip: 1 = swap coolant and battery, 2 = other map app, 3 = brightness, 4 = back to the dash.
 
@@ -69,7 +69,7 @@ Warnings show on the strip too. The rest of the screen is the map app, and it ta
 - The strip is an overlay window. A pop-up stays on top of every app and an app can't close it, so swiping up grows the overlay to the whole display and shows the full dash over the map, and swiping down shrinks it back to the strip. If the dash restarts while a map pop-up is still open, it comes straight back up in the overlay.
 - A thin dark bar covers the status bar and the pop-up's handle bar, so the map window can't be moved, resized, minimised or closed by accident. The strip covers its bottom edge. The status and navigation bars are hidden in split, like the full dash, and the strip sits at the very bottom of the screen. The map uses everything between the bar and the strip. Samsung keeps a pop-up below the status bar's height (about 4% of the screen) even when the bar is hidden, so that band at the top stays dark.
 - Typing in the map app works: tap the map or its search box and the strip hands it the keyboard (the navigation bar shows while it has it, and the keyboard covers the strip). Touch the strip to take it back and hide the bars again.
-- The map app keeps running behind the dash, so a Gaia track keeps recording. To close it, use Android's recent-apps button.
+- The map app keeps running behind the dash, so a MotoNav track keeps recording. To close it, use Android's recent-apps button.
 - A foreground service keeps Bluetooth and GPS running while the map is in front.
 - The first time, Android asks for the **Appear on top** permission. `provision.ps1` grants it in appliance mode, where the map apps are also allowed in lock task.
 

@@ -37,10 +37,18 @@ class Dash(
         var wifiPass: String
     }
 
-    /** The map app shown above the tacho in split screen. The first installed package is used. */
-    enum class MapApp(val label: String, val packages: List<String>) {
-        GOOGLE("GOOGLE MAPS", listOf("com.google.android.apps.maps")),
-        GAIA("GAIA GPS", listOf("com.trailbehind.android.gaiagps.pro", "com.trailbehind.android.gaiagps")),
+    /**
+     * The map app shown above the tacho in split screen. The first installed package is used.
+     * MotoNav (github.com/DeepFocusAU/motonav, offline topo and turn-by-turn) is the default and
+     * replaces Gaia GPS; Google Maps stays one swipe away.
+     * popup = opened in a Samsung pop-up window sized to fit above the strip, with a black cap over
+     * the status bar. Both run full screen instead, under the strip: no black band, and swapping
+     * always works (Samsung keeps pop-ups above full-screen apps, and an app can't close another
+     * app's pop-up). MotoNav keeps its controls above the strip; Google Maps' bottom bar sits under it.
+     */
+    enum class MapApp(val label: String, val packages: List<String>, val popup: Boolean) {
+        MOTONAV("MOTONAV", listOf("au.motonav.app"), popup = false),
+        GOOGLE("GOOGLE MAPS", listOf("com.google.android.apps.maps"), popup = false),
     }
 
     enum class Source(val label: String) { LIVE("LIVE (BLE)"), SIM("SIM") }
@@ -85,7 +93,7 @@ class Dash(
     /** Split screen: 1 tap swaps coolant and battery out of turn. */
     var compactSwap = false
         private set
-    var mapApp: MapApp = runCatching { MapApp.valueOf(platform.mapAppName) }.getOrDefault(MapApp.GOOGLE)
+    var mapApp: MapApp = runCatching { MapApp.valueOf(platform.mapAppName) }.getOrDefault(MapApp.MOTONAV)
         private set
 
     private var toastText = ""
