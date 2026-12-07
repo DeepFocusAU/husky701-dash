@@ -34,7 +34,7 @@ An open-source digital dash for a **2023 Husqvarna 701**. A small ESP32 node und
 | [`can-node/`](can-node/) | Firmware for the under-seat node: listen-only CAN, decoder, RS-485 and BLE telemetry, SD logging, GPS, battery sense, piezo tap input | PlatformIO, `espressif32@6.9.0` (Arduino-ESP32 2.0.17), NimBLE |
 | [`can-node/logs/`](can-node/logs/) | Raw CAN captures from the bike (on the stand), used to build the signal table | CSV: `ms,id,len,data` |
 | [`esp32-dash/`](esp32-dash/) | **Discontinued** in favour of the Android app. The original T-Display-S3 dash: tacho, gear, coolant, battery, fuel, trip, tyres, GPS, diagnostics, built-in simulator. Still builds, kept as a reference | PlatformIO |
-| [`android/`](android/) | The Android dash for a Samsung Note 10: same pages plus heading tape, waypoints, what3words, split screen with a map app, TPMS | Android Studio / Gradle, Kotlin, JDK 17 |
+| [`android/`](android/) | The Android dash for a Samsung Note 10: same pages, plus MotoNav as its map (full screen above a tacho strip) and TPMS | Android Studio / Gradle, Kotlin, JDK 17 |
 | [`docs/`](docs/) | The GitHub Pages site: architecture, CAN signals, wire format, wiring | Static HTML |
 
 Each folder has its own detailed README. Open `husky701-dash.code-workspace` in VS Code to get all three projects side by side (PlatformIO picks up `can-node` and `esp32-dash`).
@@ -64,7 +64,6 @@ cd android
 adb install -r -g ~/Android/build/Husky701.Android/app/outputs/apk/debug/app-debug.apk
 ```
 The build output goes to `~/Android/build/` rather than `android/build/`, so cloud-synced folders such as OneDrive don't lock files mid-build. Change `layout.buildDirectory` in `android/build.gradle.kts` if you'd rather keep it in the project.
-Optional: add `w3w.apiKey=your-key` to `android/local.properties` (never committed) for what3words lookups.
 
 ## Key design points
 

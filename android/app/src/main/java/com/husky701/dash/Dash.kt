@@ -52,8 +52,13 @@ class Dash(
     }
 
     enum class Source(val label: String) { LIVE("LIVE (BLE)"), SIM("SIM") }
+    /**
+     * The dash pages, in swipe order. MAP is not a page of its own: going to it opens MotoNav full
+     * screen above the tacho strip (the dash's own map, waypoints and compass are gone), and the
+     * dash stays on the page it was on, for when the rider swipes back up.
+     */
     enum class Page(val title: String) {
-        MAIN("MAIN"), FUEL("FUEL"), TRIP("TRIP"), TYRES("TYRES"), GPS("MAP"), DIAG("DIAGNOSTICS")
+        MAIN("MAIN"), FUEL("FUEL"), TRIP("TRIP"), TYRES("TYRES"), MAP("MAP"), DIAG("DIAGNOSTICS")
     }
 
     class Alert(val id: Int, val bad: Boolean, val line1: String, val line2: String)
@@ -62,7 +67,6 @@ class Dash(
     val fuel = FuelModel(store, clock)
     val trip = TripModel(store, clock)
     val battery = BatteryMonitor(store, clock)
-    val nav = NavModel(store, clock)
     val tpms = TpmsModel(store, clock)
 
     var source: Source = runCatching { Source.valueOf(platform.sourceName) }.getOrDefault(Source.LIVE)
@@ -78,16 +82,8 @@ class Dash(
     val now: LocalDateTime get() = localTime()
 
     /** True while the dash is the strip under a map app. Set by the activity. */
-    /** True heading from the phone's compass, or null (no sensor, or not running). */
-    var compassDeg: Float? = null
-    /** Heading for the compass rose and map pointer: the phone compass, else the GPS course when moving. */
-    val headingDeg: Float? get() = compassDeg ?: if (nav.headingValid) nav.headingDeg else null
-
     /** Records every real ride to a CSV on the phone (set by MainActivity; null in unit tests). */
     var rideLog: RideLog? = null
-
-    /** what3words lookups; null when not set up. */
-    var w3w: What3Words? = null
 
     var compact = false
     /** Split screen: 1 tap swaps coolant and battery out of turn. */
@@ -113,11 +109,9 @@ class Dash(
     val alive get() = parser.alive()
     /** Link up and the node is getting frames from the bike. Everything from CAN is greyed out otherwise. */
     val canOk get() = alive && parser.latest.has(Telem.FLAG_CAN_OK)
-    /** Asks the rider to type something (set by MainActivity): title, starting text, then the answer (null = cancelled). */
-    var askText: ((String, String, (String?) -> Unit) -> Unit)? = null
 
-    /** A sheet (fill-up, pairing, waypoints) is open: swipes don't change page. */
-    val overlayOpen get() = fuel.editing || tpms.pairing || nav.menuOpen
+    /** A sheet (fill-up, pairing) is open: swipes don't change page. */
+    val overlayOpen get() = fuel.editing || tpms.pairing
     val appliance get() = platform.applianceText
     val speedKmh get() = logic.speedKmh ?: 0f
 
@@ -159,7 +153,6 @@ class Dash(
             }
         }
         tpms.update()
-        nav.update(gps)
         rideLog?.update(live, canOk, t, gps, this)
 
         if (canOk && t.rpm == 0 && speedKmh < 1f) {
@@ -168,8 +161,6 @@ class Dash(
 
         updateBrightness()
         pickAlert(t, nowMs)
-        // no API calls here (only the logo tap does that): just show an answer we already have
-        if (page == Page.GPS && !compact && nav.fix) w3w?.recall(nav.position)
 
         // key on, engine off: two beeps when the warning shows, again every 30 s while it stays up
         if (alert?.id == AL_KEYON) {
@@ -186,7 +177,17 @@ class Dash(
     fun swipe(dir: Int) {
         if (overlayOpen || compact) return
         val n = Page.entries.size
-        page = Page.entries[(page.ordinal + dir + n) % n]
+        goTo(Page.entries[(page.ordinal + dir + n) % n])
+    }
+
+    /** Changes page, except MAP: that opens MotoNav above the strip and stays on this page. */
+    private fun goTo(p: Page) {
+        if (p != Page.MAP) { page = p; return }
+        val err = platform.openSplit(MapApp.MOTONAV)
+        if (err == null) {
+            mapApp = MapApp.MOTONAV
+            platform.mapAppName = MapApp.MOTONAV.name
+        } else showToast(err)
     }
 
     fun dismissAlert() {
@@ -270,7 +271,6 @@ class Dash(
                 }
             }
             tpms.pairing -> when (n) { 1 -> tpms.pairNext(); 2 -> tpms.pairAssign(); 4 -> tpms.pairSkip(); 3 -> tpms.pairCancel() }
-            nav.menuOpen -> when (n) { 1 -> nav.menuNext(); 4 -> nav.menuPrev(); 2 -> nav.menuChoose(); 3 -> nav.menuCancel() }
             compact -> when (n) {
                 1 -> compactSwap = !compactSwap
                 2 -> swapMapApp()
@@ -278,18 +278,16 @@ class Dash(
                 4 -> platform.closeSplit()
             }
             else -> when (n) {
-                1 -> page = Page.entries[(page.ordinal + 1) % Page.entries.size]
+                1 -> goTo(Page.entries[(page.ordinal + 1) % Page.entries.size])
                 3 -> stepBrightness()
                 2 -> when (page) {
                     Page.FUEL -> openFillUp()
                     Page.TYRES -> tpms.pairOpen()
-                    Page.GPS -> nav.dropWaypoint()
                     Page.DIAG -> toggleSource()
                     else -> {}
                 }
                 4 -> when (page) {
                     Page.MAIN -> openSplit()
-                    Page.GPS -> nav.menuOpen()
                     Page.DIAG -> maintenancePress()
                     else -> {}
                 }
@@ -349,20 +347,20 @@ class Dash(
         showToast("BRIGHTNESS ${platform.brightnessIndex + 1}/${DashConfig.BRIGHTNESS_LEVELS.size}")
     }
 
-    /** SIM data must never reach the real fuel, trip, waypoint or battery records. */
+    /** SIM data must never reach the real fuel, trip or battery records. */
     private fun applySource() {
         store.persist = source == Source.LIVE
         ble?.setNodeSim(source == Source.SIM)          // the CAN node follows: its test data in SIM
         parser.reset()
         simulator.restart()
-        fuel.load(); trip.load(); battery.load(); nav.load(); tpms.load()
+        fuel.load(); trip.load(); battery.load(); tpms.load()
         vbatShown = 0f
     }
 
     private fun showToast(s: String) { toastText = s; toastUntil = clock() + 2000 }
 
     val toast: String?
-        get() = nav.toast ?: if (clock() < toastUntil) toastText else null
+        get() = if (clock() < toastUntil) toastText else null
 
     // ------------------------------------------------------------ brightness
     private fun updateBrightness() {

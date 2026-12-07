@@ -2,7 +2,6 @@ package com.husky701.dash
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,41 +117,6 @@ class ModelsTest {
         assertEquals(9.2f, b.lastMin, 0.01f)
     }
 
-    private fun gpsAt(latE7: Int, lonE7: Int, kmh: Float = 30f, course: Float = 0f) =
-        GpsSample(fix = true, latE7 = latE7, lonE7 = lonE7, kmh = kmh, courseDeg = course, courseValid = true, sats = 10, source = "phone")
-
-    @Test fun trailWaypointsAndNavigation() {
-        val nav = NavModel(Store(null), clock)
-        var lat = -338990000
-        val lon = 1512340000
-        // ride 1 km north, dropping a waypoint at the start and halfway
-        for (i in 0..100) {
-            now += 250
-            nav.update(gpsAt(lat, lon))
-            if (i == 0 || i == 50) nav.dropWaypoint()
-            lat += 900                                          // ~10 m
-        }
-        assertEquals(2, nav.waypoints.size)
-        assertTrue(nav.trail.size in 40..60)                    // one point per 20 m
-        // navigate back to W1: leads through W2 first
-        nav.menuOpen()
-        assertEquals("TracBack: retrace track", nav.menuLabel(0))
-        nav.menuNext(); nav.menuNext()                          // W1 (newest first: W2, W1)
-        assertTrue(nav.menuLabel(nav.menuIndex).startsWith("W1"))
-        nav.menuChoose()
-        assertTrue(nav.navigating)
-        assertEquals(2, nav.targetId)
-        assertEquals(1, nav.finalId)
-        assertEquals(180f, nav.targetBearingDeg, 2f)
-    }
-
-    @Test fun waypointNeedsFix() {
-        val nav = NavModel(Store(null), clock)
-        nav.dropWaypoint()
-        assertEquals("NO GPS FIX", nav.toast)
-        assertEquals(0, nav.waypoints.size)
-    }
-
     @Test fun tpmsDecodersAndPairing() {
         // FOBO manufacturer data: last 4 bytes [.., temp+50, raw hi, raw lo], raw = batt code << 10 | kPa/10
         val raw = (30 shl 10) or 230                           // 2.30 bar, 3.0 V
@@ -228,11 +192,18 @@ class ModelsTest {
             { LocalDateTime.of(2026, 11, 8, hour, 0) })
 
     @Test fun pagesCycleWithoutClock() {
-        val d = makeDash()
+        val p = FakePlatform().apply { mapAppName = "GOOGLE" }
+        val d = makeDash(platform = p)
         val seen = mutableListOf<Dash.Page>()
-        repeat(Dash.Page.entries.size) { seen.add(d.page); d.onTaps(1) }
-        assertEquals(Dash.Page.MAIN, d.page)
-        assertEquals(listOf("MAIN", "FUEL", "TRIP", "TYRES", "GPS", "DIAG"), seen.map { it.name })
+        repeat(4) { seen.add(d.page); d.onTaps(1) }
+        assertEquals(listOf("MAIN", "FUEL", "TRIP", "TYRES"), seen.map { it.name })
+        assertEquals(Dash.Page.TYRES, d.page)                  // MAP is MotoNav, not a page...
+        assertEquals(Dash.MapApp.MOTONAV, p.split)              // ...it opens above the strip
+        assertEquals("MOTONAV", p.mapAppName)
+        d.swipe(1)                                              // swiping past it does the same
+        assertEquals(Dash.Page.TYRES, d.page)
+        d.swipe(-1); d.swipe(-1); d.swipe(-1); d.swipe(-1)
+        assertEquals(Dash.Page.DIAG, d.page)                    // DIAG: one swipe back from MAIN
     }
 
     @Test fun splitScreenTaps() {
@@ -302,99 +273,6 @@ class ModelsTest {
         d.swipe(1); assertEquals(Dash.Page.FUEL, d.page)        // strip: no pages
     }
 
-    @Test fun waypointTouchAndZoom() {
-        val store = Store(null)
-        val nav = NavModel(store, clock)
-        var lat = -338990000
-        for (i in 0..60) { now += 250; nav.update(gpsAt(lat, 1512340000)); if (i == 0) nav.dropWaypoint(); lat += 900 }
-        nav.menuOpen()
-        nav.menuSelect(1)                                       // a tap selects W1...
-        assertFalse(nav.navigating)
-        assertEquals(1, nav.selectedId)
-        nav.renameWaypoint(1, "  Camp; gate,2 ")              // ...a name (storage characters dropped)...
-        assertEquals("Camp gate 2", nav.waypoints[0].name)
-        assertEquals("Camp gate 2", NavModel(store, clock).waypoints[0].name)   // kept across restarts
-        nav.menuCancel()
-        nav.menuOpenAt(1)                                       // tap on the map marker: sheet with W1 picked
-        assertTrue(nav.menuOpen)
-        assertEquals(1, nav.selectedId)
-        nav.navigateSelected()                                  // ...then NAVIGATE
-        assertTrue(nav.navigating)
-        assertTrue(nav.menuLabel(1).endsWith("◀ NAV") || !nav.menuOpen)
-        nav.menuOpen()
-        val clear = nav.menuCount - 1
-        nav.menuSelect(clear)
-        assertEquals("Tap again: clear all", nav.menuLabel(clear))
-        nav.menuSelect(clear)
-        assertEquals(0, nav.waypoints.size)
-        val r = nav.mapRadiusM
-        nav.zoom(1)
-        assertFalse(nav.autoZoom)
-        assertTrue(nav.mapRadiusM > r)
-        nav.zoomAuto()
-        assertTrue(nav.autoZoom)
-        nav.zoomScale(0.25f)                                    // pinch in: wider
-        val before = nav.mapRadiusM
-        nav.zoomScale(2f)                                       // pinch out: closer in
-        assertEquals(before / 2f, nav.mapRadiusM, 1f)
-        assertFalse(nav.autoZoom)
-        nav.zoomScale(0.0001f)
-        assertEquals(50000f, nav.mapRadiusM, 0.1f)              // held to the widest scale
-    }
-
-    @Test fun what3wordsOnlyLooksUpWhenAsked() {
-        var calls = 0
-        var day = 100L
-        val store = Store(null)
-        val w = What3Words("KEY", store, clock, { day },
-            fetch = { calls++; "{\"words\":\"filled.count.soap\"}" }, async = false)
-        val here = NavPoint(-338990000, 1512340000)
-        assertEquals("tap logo to look up", w.status)
-        // recall alone never calls the API, however long you sit there
-        repeat(300) { now += 1000; w.recall(here) }
-        assertEquals(0, calls)
-        assertNull(w.words)
-        // the tap does
-        w.lookup(here)
-        assertEquals(1, calls)
-        assertEquals("filled.count.soap", w.words)
-        // a few metres away the old answer stays (grey on screen), and nothing is looked up
-        val near = NavPoint(-338990000 + 900, 1512340000)        // ~10 m
-        repeat(120) { now += 1000; w.recall(near) }
-        assertEquals(1, calls)
-        // back at a known spot: recalled for free, and a tap there costs nothing either
-        assertTrue(w.recall(here))
-        w.lookup(here)
-        assertEquals(1, calls)
-        // daily cap
-        var lat = -338990000
-        repeat(40) { lat += 5000; w.lookup(NavPoint(lat, 1512340000)) }
-        assertEquals(DashConfig.W3W_DAILY_CAP, calls)
-        assertEquals("daily limit reached", w.status)
-        day++                                                    // next day: allowed again
-        lat += 5000; w.lookup(NavPoint(lat, 1512340000))
-        assertEquals(DashConfig.W3W_DAILY_CAP + 1, calls)
-        // restarted in the same place: the last answer comes back, no lookup
-        val again = What3Words("KEY", store, clock, { day }, fetch = { calls++; "{}" }, async = false)
-        assertEquals("filled.count.soap", again.words)
-        repeat(120) { now += 1000; again.recall(NavPoint(lat, 1512340000)) }
-        assertEquals(DashConfig.W3W_DAILY_CAP + 1, calls)
-    }
-
-    @Test fun degreesDecimalMinutes() {
-        assertEquals("S 33° 53.946′", NavModel.formatDM(-338991000, true))
-        assertEquals("E 151° 14.035′", NavModel.formatDM(1512339170, false))
-        assertEquals("N 0° 00.000′", NavModel.formatDM(0, true))
-        assertEquals("W 2° 00.000′", NavModel.formatDM(-19999999, false))   // 59.99999′ rounds up into the next degree
-    }
-
-    @Test fun headingPrefersPhoneCompass() {
-        val d = makeDash()
-        assertNull(d.headingDeg)                                // stopped, no compass
-        d.compassDeg = 93f
-        assertEquals(93f, d.headingDeg!!, 0.01f)
-    }
-
     @Test fun nightDimsAndManualOverrides() {
         val p = FakePlatform()
         val d = makeDash(hour = 22, platform = p)
@@ -411,7 +289,5 @@ class ModelsTest {
         assertTrue(d.parser.stats.framesOk > 3000)
         assertTrue(d.fuel.usedSinceFill > 0f)
         assertTrue(d.trip.today.km > 0.2f)
-        assertTrue(d.nav.trail.isNotEmpty())
-        assertNotNull(d.nav.position)
     }
 }

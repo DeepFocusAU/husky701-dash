@@ -70,11 +70,6 @@ object DashConfig {
     const val ALARM_FLASH_MS = 250L
     /** Shift-up / shift-down light: on and off this long each (5 flashes a second). */
     const val SHIFT_FLASH_MS = 100L
-    /** what3words (free plan): lookups are by hand only, and never more than this many a day (about 750 a month). */
-    const val W3W_DAILY_CAP = 25
-
-    /** Longest waypoint name. */
-    const val NAV_LABEL_MAX = 16
 
     // ---- phone GPS ----
     const val GPS_FIX_MAX_AGE_MS = 3000L    // no new location this long -> no fix
@@ -114,18 +109,6 @@ object DashConfig {
     const val TPMS_STALE_S = 900L
     const val TPMS_SENSOR_BATT_LOW_V = 2.7f
     const val TPMS_PAIR_TIMEOUT_MS = 60_000L
-
-    // ---- GPS pages ----
-    const val NAV_WAYPOINT_MAX = 40
-    const val NAV_TRAIL_MAX = 1024          // the phone has room for 4x the ESP32's trail
-    const val NAV_TRAIL_SPACING_M = 20f
-    const val NAV_TRAIL_SAVE_MS = 120_000L
-    const val NAV_HEADING_MIN_KMH = 5f
-    const val NAV_ARRIVE_M = 30f
-    const val NAV_MENU_TIMEOUT_MS = 30_000L
-    const val NAV_ETE_MIN_KMH = 3f
-    const val NAV_TOAST_MS = 2000L
-    const val NAV_MAP_RECENT_POINTS = 12
 
     // ---- battery health ----
     const val BATT_CRANK_WEAK_V = 9.6f
