@@ -916,8 +916,8 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         val bh = H * 0.058f
         button(c, l, y, l + half, y + bh, "FULL TANK", selected = f.editFull) { f.editSetFull(true) }
         button(c, rr - half, y, rr, y + bh, "AMOUNT", selected = !f.editFull) { f.editSetFull(false) }
-        // litres
-        y += bh + H * 0.065f
+        // litres (the number's box sits clear of the buttons above)
+        y += bh + H * 0.105f
         digits.textAlign = Paint.Align.CENTER
         digits.textSize = H * 0.075f
         digits.color = yellow

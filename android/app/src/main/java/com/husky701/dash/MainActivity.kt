@@ -68,7 +68,9 @@ class MainActivity : Activity(), Dash.Platform {
     override fun closeSplit() = SplitScreen.close(this)
 
     override fun openMapPage(): String? =
-        SplitScreen.openMapPage(this, Dash.MapApp.MOTONAV).also { if (it == null) startBackgroundTicks() }
+        SplitScreen.openMapPage(this, Dash.MapApp.MOTONAV).also {
+            if (it == null) { prefs.edit().remove("popupBoot").apply(); startBackgroundTicks() }
+        }
 
     /**
      * While MotoNav is full screen on its own nothing draws the dash, and the dash's models (fuel,
@@ -85,6 +87,11 @@ class MainActivity : Activity(), Dash.Platform {
         SplitScreen.hideStrip(this)
         stopService(Intent(this, StripService::class.java))
         finishAndRemoveTask()
+        // to the phone's home screen, not whatever app was behind the dash
+        runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     // Alarm stream: plays even with the phone on silent or vibrate.
@@ -154,7 +161,7 @@ class MainActivity : Activity(), Dash.Platform {
         if (!SplitScreen.showing) stopService(Intent(this, StripService::class.java))
         // The overlay stays once the map has been opened: the map's pop-up window would cover this
         // activity. If the dash restarted with a pop-up still open, the dash goes straight to the overlay.
-        if (!SplitScreen.showing && prefs.getInt("popupBoot", -1) == bootCount && hasPermissions() &&
+        if (!SplitScreen.showing && dash.mapApp.popup && prefs.getInt("popupBoot", -1) == bootCount && hasPermissions() &&
             android.provider.Settings.canDrawOverlays(this)) SplitScreen.cover(this, dash, brightness)
         // A full-screen map app left (Back, or it closed): the dash is in front again, so show it
         // all rather than the strip over an empty screen.
