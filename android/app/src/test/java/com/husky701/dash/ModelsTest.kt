@@ -152,6 +152,10 @@ class ModelsTest {
         var split: Dash.MapApp? = null
         override fun openSplit(app: Dash.MapApp): String? { split = app; return null }
         override fun closeSplit() { split = null }
+        var mapPages = 0
+        override fun openMapPage(): String? { mapPages++; return null }
+        var exited = false
+        override fun exitApp() { exited = true }
         var beeps = 0
         override fun beep() { beeps++ }
         override var wifiSsid = ""
@@ -198,12 +202,41 @@ class ModelsTest {
         repeat(4) { seen.add(d.page); d.onTaps(1) }
         assertEquals(listOf("MAIN", "FUEL", "TRIP", "TYRES"), seen.map { it.name })
         assertEquals(Dash.Page.TYRES, d.page)                  // MAP is MotoNav, not a page...
-        assertEquals(Dash.MapApp.MOTONAV, p.split)              // ...it opens above the strip
-        assertEquals("MOTONAV", p.mapAppName)
+        assertEquals(1, p.mapPages)                             // ...it opens full screen on its own
+        assertNull(p.split)                                     // no strip, and the map app choice is untouched
+        assertEquals("GOOGLE", p.mapAppName)
         d.swipe(1)                                              // swiping past it does the same
         assertEquals(Dash.Page.TYRES, d.page)
+        assertEquals(2, p.mapPages)
         d.swipe(-1); d.swipe(-1); d.swipe(-1); d.swipe(-1)
         assertEquals(Dash.Page.DIAG, d.page)                    // DIAG: one swipe back from MAIN
+    }
+
+    @Test fun fillUpAmountTypedExactly() {
+        val store = Store(null)
+        val fuel = FuelModel(store, clock)
+        fuel.editOpen(0f)
+        fuel.editSetFull(false)                                 // AMOUNT
+        fuel.editSetLitres(3.27f)
+        assertEquals(3.27f, fuel.editLitres, 0.001f)
+        fuel.editStepLitres(0.1f)
+        assertEquals(3.37f, fuel.editLitres, 0.001f)
+        fuel.editSetLitres(-999f)                               // can't take out more than is in the tank
+        assertEquals(-fuel.litres, fuel.editLitres, 0.001f)
+        fuel.editSetFull(true)                                  // FULL TANK: never below 0
+        assertEquals(0f, fuel.editLitres, 0.001f)
+        fuel.editSetLitres(Float.NaN)
+        assertEquals(0f, fuel.editLitres, 0.001f)
+    }
+
+    @Test fun exitNeedsTwoTaps() {
+        val p = FakePlatform()
+        val d = makeDash(platform = p)
+        d.exitPress()
+        assertFalse(p.exited)
+        assertTrue(d.exitArmed)
+        d.exitPress()
+        assertTrue(p.exited)
     }
 
     @Test fun splitScreenTaps() {

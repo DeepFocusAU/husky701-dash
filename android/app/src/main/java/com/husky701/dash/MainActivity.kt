@@ -67,6 +67,26 @@ class MainActivity : Activity(), Dash.Platform {
 
     override fun closeSplit() = SplitScreen.close(this)
 
+    override fun openMapPage(): String? =
+        SplitScreen.openMapPage(this, Dash.MapApp.MOTONAV).also { if (it == null) startBackgroundTicks() }
+
+    /**
+     * While MotoNav is full screen on its own nothing draws the dash, and the dash's models (fuel,
+     * trip, ride log, warnings) only move on when it ticks. So it ticks from here until it's back.
+     */
+    private val backgroundTick = object : Runnable {
+        override fun run() { dash.tick(); main.postDelayed(this, 50) }
+    }
+    private fun startBackgroundTicks() { main.removeCallbacks(backgroundTick); main.postDelayed(backgroundTick, 50) }
+
+    override fun exitApp() {
+        if (Appliance.isOwner(this)) { Appliance.exitForMaintenance(this); return }   // the dash is the home screen there
+        main.removeCallbacks(backgroundTick)
+        SplitScreen.hideStrip(this)
+        stopService(Intent(this, StripService::class.java))
+        finishAndRemoveTask()
+    }
+
     // Alarm stream: plays even with the phone on silent or vibrate.
     private val tone by lazy { runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100) }.getOrNull() }
 
@@ -116,6 +136,7 @@ class MainActivity : Activity(), Dash.Platform {
         dash.rideLog = getExternalFilesDir(null)?.let { RideLog(java.io.File(it, "rides")) }
         tpmsScanner = TpmsScanner(this, dash.tpms)
         dash.askWifi = { ssid, pass, done -> askWifi(ssid, pass, done) }
+        dash.askLitres = { title, value, signed, done -> askLitres(title, value, signed, done) }
         view = DashView(this, dash)
         setContentView(view)
 
@@ -128,6 +149,9 @@ class MainActivity : Activity(), Dash.Platform {
 
     override fun onResume() {
         super.onResume()
+        // back from the Map page's MotoNav: the dash draws (and ticks) again
+        main.removeCallbacks(backgroundTick)
+        if (!SplitScreen.showing) stopService(Intent(this, StripService::class.java))
         // The overlay stays once the map has been opened: the map's pop-up window would cover this
         // activity. If the dash restarted with a pop-up still open, the dash goes straight to the overlay.
         if (!SplitScreen.showing && prefs.getInt("popupBoot", -1) == bootCount && hasPermissions() &&
@@ -228,6 +252,42 @@ class MainActivity : Activity(), Dash.Platform {
     }
 
     companion object { private const val REQ_PERMS = 1 }
+
+    /** Fill-up litres, typed exactly (for calibration). Over the split-screen overlay when that's showing. */
+    private fun askLitres(title: String, value: Float, signed: Boolean, done: (Float?) -> Unit) {
+        var answer: Float? = null
+        val input = android.widget.EditText(this).apply {
+            setText(String.format(java.util.Locale.US, "%.2f", value))
+            selectAll()
+            isSingleLine = true
+            textSize = 26f
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                (if (signed) android.text.InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        fun read() = input.text.toString().trim().replace(',', '.').toFloatOrNull()
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("OK") { _, _ -> answer = read() }
+            .setNegativeButton("CANCEL", null)
+            .create()
+        input.setOnEditorActionListener { _, _, _ -> answer = read(); dlg.dismiss(); true }
+        val overOverlay = SplitScreen.showing && android.provider.Settings.canDrawOverlays(this)
+        if (overOverlay) {
+            dlg.window?.setType(android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            SplitScreen.yieldFocus(this, true)
+        }
+        dlg.setOnDismissListener {
+            if (overOverlay) SplitScreen.yieldFocus(this, false)
+            done(answer)
+        }
+        dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        dlg.show()
+        input.requestFocus()
+    }
 
     /** The Wi-Fi network the CAN node joins for updates: home Wi-Fi, or the phone hotspot. */
     private fun askWifi(ssid: String, pass: String, done: (Pair<String, String>?) -> Unit) {

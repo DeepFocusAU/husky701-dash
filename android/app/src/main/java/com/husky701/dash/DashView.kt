@@ -906,7 +906,7 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
 
     private fun drawFuelEditor(c: Canvas) {
         val f = dash.fuel
-        val r = drawSheet(c, "FILL-UP", emptyList())
+        val r = drawSheet(c, "FILL-UP", emptyList(), tall = true)
         val l = r.left + r.width() * 0.05f
         val rr = r.right - r.width() * 0.05f
         val gap = r.width() * 0.04f
@@ -915,21 +915,30 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         var y = r.top + H * 0.075f
         val bh = H * 0.058f
         button(c, l, y, l + half, y + bh, "FULL TANK", selected = f.editFull) { f.editSetFull(true) }
-        button(c, rr - half, y, rr, y + bh, "PARTIAL", selected = !f.editFull) { f.editSetFull(false) }
+        button(c, rr - half, y, rr, y + bh, "AMOUNT", selected = !f.editFull) { f.editSetFull(false) }
         // litres
         y += bh + H * 0.065f
         digits.textAlign = Paint.Align.CENTER
         digits.textSize = H * 0.075f
         digits.color = yellow
-        c.drawText("${f1(f.editLitres)} L", r.centerX(), y, digits)
+        val litresText = "${String.format(Locale.US, "%.2f", f.editLitres)} L"
+        c.drawText(litresText, r.centerX(), y, digits)
+        // tap the number to type it exactly (calibration)
+        val tw = digits.measureText(litresText)
+        val box = RectF(r.centerX() - tw / 2f - W * 0.04f, y - digits.textSize, r.centerX() + tw / 2f + W * 0.04f, y + H * 0.012f)
+        stroke.color = Color.argb(120, 150, 170, 172)
+        stroke.strokeWidth = 2f
+        c.drawRoundRect(box, H * 0.01f, H * 0.01f, stroke)
+        buttons.add(Btn(box) { dash.typeFillLitres() })
         labels.textAlign = Paint.Align.CENTER
         labels.textSize = H * 0.019f
         labels.color = label
         c.drawText(if (f.editFull) "pumped to fill the tank (0 = don't learn)" else if (f.editLitres < 0f) "taken out of the tank" else "added to the tank (minus = taken out)", r.centerX(), y + H * 0.032f, labels)
+        c.drawText("tap the number to type it", r.centerX(), y + H * 0.056f, labels)
         // steppers (clear of CANCEL / SAVE below)
-        y += H * 0.046f
+        y += H * 0.070f
         val q = (rr - l - gap * 3) / 4f
-        val steps = listOf("−1" to -1f, "−0.5" to -0.5f, "+0.5" to 0.5f, "+1" to 1f)
+        val steps = listOf("−1" to -1f, "−0.1" to -0.1f, "+0.1" to 0.1f, "+1" to 1f)
         for ((i, st) in steps.withIndex()) {
             val x = l + i * (q + gap)
             button(c, x, y, x + q, y + bh, st.first) { f.editStepLitres(st.second) }
@@ -1155,6 +1164,10 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         labels.textSize = H * 0.016f
         labels.color = label
         c.drawText("HOLD: WI-FI", ux + bw / 2f, ty - H * 0.010f, labels)
+        // close the dash app (tap twice)
+        val ex = x0 + bw + gap
+        button(c, ex, ty, ex + bw, ty + bh, if (dash.exitArmed) "TAP AGAIN" else "EXIT APP",
+            primary = dash.exitArmed) { dash.exitPress() }
         button(c, x0 + bw + gap, by, x0 + 2 * bw + gap, by + bh, "BRIGHT ${dash.brightnessText}") { dash.stepBrightness() }
         button(c, x0 + 2 * (bw + gap), by, x0 + 3 * bw + 2 * gap, by + bh, if (dash.maintenanceArmed) "TAP AGAIN" else "SETTINGS",
             primary = dash.maintenanceArmed) { dash.maintenancePress() }

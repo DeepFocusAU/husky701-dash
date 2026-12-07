@@ -154,12 +154,12 @@ class FuelModel(private val store: Store, private val clock: () -> Long = { andr
         editStep = 0
         editFull = true
         val used = DashConfig.FUEL_TANK_L - litres
-        editLitres = (used / DashConfig.FUEL_EDIT_STEP_L).roundToInt() * DashConfig.FUEL_EDIT_STEP_L
+        editLitres = (used * 10f).roundToInt() / 10f
         editMs = clock()
     }
     fun editCancel() { editing = false }
     fun editSetFull(full: Boolean) { editFull = full; editClamp(); editMs = clock() }
-    /** FULL TANK: 0 to a tank. PARTIAL: minus what's in the tank (taken out) to a tank. */
+    /** FULL TANK: 0 to a tank. AMOUNT: minus what's in the tank (taken out) to a tank. */
     private fun editClamp() { editLitres = clampf(editLitres, if (editFull) 0f else -litres, DashConfig.FUEL_TANK_L) }
     /** Touch: save straight away. Returns true when saved. */
     fun editSave(): Boolean {
@@ -169,7 +169,9 @@ class FuelModel(private val store: Store, private val clock: () -> Long = { andr
         return true
     }
     fun editToggleType() { editFull = !editFull; editClamp(); editMs = clock() }
-    fun editStepLitres(delta: Float) { editLitres += delta; editClamp(); editMs = clock() }
+    fun editStepLitres(delta: Float) { editLitres = ((editLitres + delta) * 100f).roundToInt() / 100f; editClamp(); editMs = clock() }
+    /** Typed in exactly (calibration): kept to 0.01 L, within the same limits as the steppers. */
+    fun editSetLitres(v: Float) { if (v.isNaN()) return; editLitres = (v * 100f).roundToInt() / 100f; editClamp(); editMs = clock() }
     /** Returns true when the fill-up was saved. */
     fun editNext(): Boolean {
         editMs = clock()

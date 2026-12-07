@@ -30,6 +30,10 @@ class Dash(
         fun openSplit(app: MapApp): String?
         /** Back to the full-screen dash. */
         fun closeSplit()
+        /** The Map page: MotoNav full screen on its own (no strip). Null if it worked, else a message. */
+        fun openMapPage(): String?
+        /** Closes the dash app (in appliance mode: unpins it, like maintenance). */
+        fun exitApp()
         /** Two short beeps (key on, engine off). */
         fun beep()
         /** The Wi-Fi network (home Wi-Fi or the phone hotspot) sent to the CAN node for updates, kept across restarts. */
@@ -54,8 +58,8 @@ class Dash(
     enum class Source(val label: String) { LIVE("LIVE (BLE)"), SIM("SIM") }
     /**
      * The dash pages, in swipe order. MAP is not a page of its own: going to it opens MotoNav full
-     * screen above the tacho strip (the dash's own map, waypoints and compass are gone), and the
-     * dash stays on the page it was on, for when the rider swipes back up.
+     * screen on its own, with no tacho strip and no map-app swapping (that's the swipe-down map
+     * view). The dash stays on the page it was on; Back in MotoNav comes back to it.
      */
     enum class Page(val title: String) {
         MAIN("MAIN"), FUEL("FUEL"), TRIP("TRIP"), TYRES("TYRES"), MAP("MAP"), DIAG("DIAGNOSTICS")
@@ -180,14 +184,10 @@ class Dash(
         goTo(Page.entries[(page.ordinal + dir + n) % n])
     }
 
-    /** Changes page, except MAP: that opens MotoNav above the strip and stays on this page. */
+    /** Changes page, except MAP: that opens MotoNav full screen and stays on this page. */
     private fun goTo(p: Page) {
         if (p != Page.MAP) { page = p; return }
-        val err = platform.openSplit(MapApp.MOTONAV)
-        if (err == null) {
-            mapApp = MapApp.MOTONAV
-            platform.mapAppName = MapApp.MOTONAV.name
-        } else showToast(err)
+        platform.openMapPage()?.let { showToast(it) }
     }
 
     fun dismissAlert() {
@@ -245,6 +245,26 @@ class Dash(
     }
 
     val maintenanceArmed get() = clock() < maintArmUntil
+
+    private var exitArmUntil = 0L
+    /** Diagnostics EXIT APP: twice within 5 s closes the dash. */
+    fun exitPress() {
+        val nowMs = clock()
+        if (nowMs < exitArmUntil) { exitArmUntil = 0; platform.exitApp() }
+        else { exitArmUntil = nowMs + 5000; showToast("TAP AGAIN TO CLOSE THE DASH") }
+    }
+    val exitArmed get() = clock() < exitArmUntil
+
+    /** Fill-up editor: type the litres exactly (calibration), set by MainActivity. */
+    var askLitres: ((String, Float, Boolean, (Float?) -> Unit) -> Unit)? = null
+    fun typeFillLitres() {
+        val ask = askLitres ?: return
+        val f = fuel
+        if (!f.editing) return
+        ask(if (f.editFull) "Litres pumped to fill the tank" else "Litres added (minus = taken out)", f.editLitres, !f.editFull) { v ->
+            if (v != null && f.editing) f.editSetLitres(v)
+        }
+    }
     val brightnessText get() = "${platform.brightnessIndex + 1}/${DashConfig.BRIGHTNESS_LEVELS.size}"
 
     // ------------------------------------------------------------ taps
