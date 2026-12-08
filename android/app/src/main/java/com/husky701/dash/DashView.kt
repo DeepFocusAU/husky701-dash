@@ -1304,10 +1304,27 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         buttons.add(Btn(RectF(rect)) { dash.dismissAlert() })      // tap to dismiss for 5 minutes
     }
 
+    private var gestureInsetPx = -1
+
+    @Suppress("DEPRECATION")
+    private fun bottomGestureInset(): Float {
+        if (gestureInsetPx < 0) {
+            val ins = rootWindowInsets ?: return 0f
+            gestureInsetPx = if (android.os.Build.VERSION.SDK_INT >= 30)
+                ins.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom
+            else ins.stableInsetBottom
+        }
+        // Gesture nav reports a small inset (about 16 to 24 dp); 3-button nav a larger one.
+        // Cap it so the dots never climb into the page content.
+        return minOf(gestureInsetPx.toFloat(), 32f * resources.displayMetrics.density)
+    }
+
     private fun drawPageDots(c: Canvas) {
         val n = Dash.Page.entries.size
         val r = W * 0.008f
-        val y = H - r * 4f
+        // Keep the dots clear of the gesture bar (S23 FE): the bars are hidden, but the
+        // gesture handle area still sits at the very bottom of the screen.
+        val y = H - maxOf(r * 4f, bottomGestureInset() + r * 2f)
         for (i in 0 until n) {
             fill.color = if (i == dash.page.ordinal) label else faint
             c.drawCircle(W / 2f + (i - (n - 1) / 2f) * r * 4f, y, r, fill)
