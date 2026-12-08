@@ -14,8 +14,6 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- what3words lookups -->
-    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Split screen: the tacho strip is an overlay over the map app, kept alive by a service. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

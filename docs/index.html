@@ -185,8 +185,8 @@ ol li, ul li { margin: 4px 0; }
     <text class="lbl" x="758" y="298" style="fill:var(--accent)">mode write ← LIVE / SIM</text>
     <text class="sub" x="758" y="322">Samsung Note 10, Kotlin</text>
     <text class="sub" x="758" y="340">tacho · fuel · trip · tyres</text>
-    <text class="sub" x="758" y="358">heading tape · waypoints</text>
-    <text class="sub" x="758" y="376">what3words · split screen</text>
+    <text class="sub" x="758" y="358">MotoNav map</text>
+    <text class="sub" x="758" y="376">tacho strip · TPMS</text>
 
     <!-- wires -->
     <path class="wire can" d="M226 120 H320"/>
@@ -204,7 +204,7 @@ ol li, ul li { margin: 4px 0; }
   <div class="grid" style="margin-top:16px">
     <div class="card"><span class="tag">can-node/</span><h4>CAN node</h4><p>Listen-only CAN, decoder, RS-485 and BLE telemetry, SD logging of every frame, GPS time and position, battery sense, piezo taps.</p></div>
     <div class="card"><span class="tag">esp32-dash/ · discontinued</span><h4>ESP32 dash</h4><p>The first display: a T-Display-S3 driven by one piezo switch. Replaced by the Android app, kept as a reference.</p></div>
-    <div class="card"><span class="tag">android/</span><h4>Android dash</h4><p>Turns a Note 10 into a single-purpose dash. Touch pages, map split screen, TPMS caps, waypoints.</p></div>
+    <div class="card"><span class="tag">android/</span><h4>Android dash</h4><p>Turns a Note 10 into a single-purpose dash. Touch pages, MotoNav map above a tacho strip, TPMS caps.</p></div>
     <div class="card"><span class="tag">can-node/logs/</span><h4>Bike captures</h4><p>Raw CSV captures from the 701 on the stand, the evidence behind the signal table.</p></div>
   </div>
 </section>
@@ -500,7 +500,7 @@ update: off, fw 1.2     ◀────── reboots on the new firmware</code>
       <ul>
         <li>Vertical tacho with peak hold and shift lights; gear; coolant, fuel and battery bars; throttle (toggle on Diagnostics); GPS speed.</li>
         <li>Fuel model with learned factor, full and partial fill-ups (negative for fuel taken out), range warnings at 10 % and 5 %.</li>
-        <li>Map: dive-computer heading tape, degrees and decimal minutes, trail, waypoints with names, navigate-to, what3words on demand.</li>
+        <li>Map: MotoNav full screen above the tacho strip (offline topo, routing and turn-by-turn). The dash's own map, waypoints and compass were removed.</li>
         <li>BLE TPMS caps (FOBO Bike 2 and others), split screen with MotoNav or Google Maps, appliance (kiosk) mode.</li>
       </ul>
     </div>
@@ -556,7 +556,7 @@ update: off, fw 1.2     ◀────── reboots on the new firmware</code>
     <tr><td class="mono">sim</td><td>Built-in simulator, just the T-Display-S3 needed (default)</td></tr>
     <tr><td class="mono">live</td><td>Frames from the CAN node over RS-485</td></tr>
   </table></div>
-  <p>Pages: Main (tacho, gear, coolant, battery, speed), Fuel, Trip, Tyres, GPS, Night dimming, Clock and Diagnostics. Nothing is saved to flash while the source is SIM, so test rides can't touch real trip, fuel or waypoint records. The Android app carries over all of these pages.</p>
+  <p>Pages: Main (tacho, gear, coolant, battery, speed), Fuel, Trip, Tyres, GPS, Night dimming, Clock and Diagnostics. Nothing is saved to flash while the source is SIM, so test rides can't touch real trip, fuel or waypoint records. The Android app carries over all of these pages except GPS: its Map page is MotoNav.</p>
 </section>
 
 <!-- ================================================================== -->
@@ -577,7 +577,6 @@ pio run -e live -t upload         # frames from the node
 # Android dash (JDK 17)
 cd android
 ./gradlew testDebugUnitTest assembleDebug</code></pre>
-  <p>Optional what3words: add <code>w3w.apiKey=your-key</code> to <code>android/local.properties</code>, which is never committed.</p>
   <div class="callout"><b>Safety.</b> A hobby project for off-road and test use, not a certified instrument. Power everything from fused, switched ACC2, check for the extra terminator before connecting to the bike, and keep the node listen-only.</div>
 </section>
 

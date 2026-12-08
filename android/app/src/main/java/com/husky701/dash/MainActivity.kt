@@ -25,7 +25,6 @@ class MainActivity : Activity(), Dash.Platform {
     private val simulator = Simulator()
     private lateinit var ble: BleTelemetry
     private lateinit var gps: PhoneGps
-    private lateinit var compass: PhoneCompass
     private lateinit var tpmsScanner: TpmsScanner
     private lateinit var dash: Dash
     private lateinit var view: DashView
@@ -67,6 +66,33 @@ class MainActivity : Activity(), Dash.Platform {
     private val bootCount get() = android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
 
     override fun closeSplit() = SplitScreen.close(this)
+
+    override fun openMapPage(): String? =
+        SplitScreen.openMapPage(this, Dash.MapApp.MOTONAV).also {
+            if (it == null) { prefs.edit().remove("popupBoot").apply(); startBackgroundTicks() }
+        }
+
+    /**
+     * While MotoNav is full screen on its own nothing draws the dash, and the dash's models (fuel,
+     * trip, ride log, warnings) only move on when it ticks. So it ticks from here until it's back.
+     */
+    private val backgroundTick = object : Runnable {
+        override fun run() { dash.tick(); main.postDelayed(this, 50) }
+    }
+    private fun startBackgroundTicks() { main.removeCallbacks(backgroundTick); main.postDelayed(backgroundTick, 50) }
+
+    override fun exitApp() {
+        if (Appliance.isOwner(this)) { Appliance.exitForMaintenance(this); return }   // the dash is the home screen there
+        main.removeCallbacks(backgroundTick)
+        SplitScreen.hideStrip(this)
+        stopService(Intent(this, StripService::class.java))
+        finishAndRemoveTask()
+        // to the phone's home screen, not whatever app was behind the dash
+        runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
 
     // Alarm stream: plays even with the phone on silent or vibrate.
     private val tone by lazy { runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100) }.getOrNull() }
@@ -116,15 +142,8 @@ class MainActivity : Activity(), Dash.Platform {
         dash = Dash(parser, simulator, ble, gps, store, this)
         dash.rideLog = getExternalFilesDir(null)?.let { RideLog(java.io.File(it, "rides")) }
         tpmsScanner = TpmsScanner(this, dash.tpms)
-        compass = PhoneCompass(this) { deg ->
-            dash.compassDeg = deg
-            if (dash.nav.fix) compass.updateDeclination(dash.nav.position.latE7, dash.nav.position.lonE7, 0f, android.os.SystemClock.elapsedRealtime())
-        }
-        compass.start()
-        dash.w3w = What3Words(BuildConfig.W3W_API_KEY, Store(getSharedPreferences("w3w", MODE_PRIVATE)),
-            { android.os.SystemClock.elapsedRealtime() }, { java.time.LocalDate.now().toEpochDay() })
-        dash.askText = { title, initial, done -> askText(title, initial, done) }
         dash.askWifi = { ssid, pass, done -> askWifi(ssid, pass, done) }
+        dash.askLitres = { title, value, signed, done -> askLitres(title, value, signed, done) }
         view = DashView(this, dash)
         setContentView(view)
 
@@ -137,9 +156,12 @@ class MainActivity : Activity(), Dash.Platform {
 
     override fun onResume() {
         super.onResume()
+        // back from the Map page's MotoNav: the dash draws (and ticks) again
+        main.removeCallbacks(backgroundTick)
+        if (!SplitScreen.showing) stopService(Intent(this, StripService::class.java))
         // The overlay stays once the map has been opened: the map's pop-up window would cover this
         // activity. If the dash restarted with a pop-up still open, the dash goes straight to the overlay.
-        if (!SplitScreen.showing && prefs.getInt("popupBoot", -1) == bootCount && hasPermissions() &&
+        if (!SplitScreen.showing && dash.mapApp.popup && prefs.getInt("popupBoot", -1) == bootCount && hasPermissions() &&
             android.provider.Settings.canDrawOverlays(this)) SplitScreen.cover(this, dash, brightness)
         // A full-screen map app left (Back, or it closed): the dash is in front again, so show it
         // all rather than the strip over an empty screen.
@@ -154,7 +176,6 @@ class MainActivity : Activity(), Dash.Platform {
     override fun onPause() {
         // keep everything saved in case the power goes
         dash.fuel.save(true)
-        dash.nav.saveTrail()
         super.onPause()
     }
 
@@ -163,7 +184,6 @@ class MainActivity : Activity(), Dash.Platform {
         tone?.release()
         ble.stop()
         gps.stop()
-        compass.stop()
         tpmsScanner.stop()
         dash.rideLog?.stop()
         unregisterReceiver(powerReceiver)
@@ -215,7 +235,6 @@ class MainActivity : Activity(), Dash.Platform {
 
     private val screenOff = Runnable {
         dash.fuel.save(true)
-        dash.nav.saveTrail()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Appliance.isOwner(this)) {
             (getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).lockNow()
@@ -241,28 +260,28 @@ class MainActivity : Activity(), Dash.Platform {
 
     companion object { private const val REQ_PERMS = 1 }
 
-    /** A text box with the keyboard up. Over the split-screen overlay when that's showing. */
-    private fun askText(title: String, initial: String, done: (String?) -> Unit) {
-        var answer: String? = null
+    /** Fill-up litres, typed exactly (for calibration). Over the split-screen overlay when that's showing. */
+    private fun askLitres(title: String, value: Float, signed: Boolean, done: (Float?) -> Unit) {
+        var answer: Float? = null
         val input = android.widget.EditText(this).apply {
-            setText(initial)
-            setSelection(text.length)
+            setText(String.format(java.util.Locale.US, "%.2f", value))
+            selectAll()
             isSingleLine = true
-            hint = "e.g. Camp, Fuel, Gate"
-            textSize = 24f
-            filters = arrayOf(android.text.InputFilter.LengthFilter(DashConfig.NAV_LABEL_MAX))
+            textSize = 26f
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                (if (signed) android.text.InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         }
+        fun read() = input.text.toString().trim().replace(',', '.').toFloatOrNull()
         val pad = (20 * resources.displayMetrics.density).toInt()
         val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
         val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(title)
             .setView(box)
-            .setPositiveButton("SAVE") { _, _ -> answer = input.text.toString() }
-            .setNeutralButton("CLEAR") { _, _ -> answer = "" }
+            .setPositiveButton("OK") { _, _ -> answer = read() }
             .setNegativeButton("CANCEL", null)
             .create()
-        input.setOnEditorActionListener { _, _, _ -> answer = input.text.toString(); dlg.dismiss(); true }
+        input.setOnEditorActionListener { _, _, _ -> answer = read(); dlg.dismiss(); true }
         val overOverlay = SplitScreen.showing && android.provider.Settings.canDrawOverlays(this)
         if (overOverlay) {
             dlg.window?.setType(android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)

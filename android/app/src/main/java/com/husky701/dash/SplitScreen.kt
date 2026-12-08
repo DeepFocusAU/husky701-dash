@@ -72,6 +72,24 @@ object SplitScreen {
             .getOrElse { Log.w(TAG, "open $pkg failed", it); setExpanded(activity, true); "${app.label} WON'T OPEN" }
     }
 
+    /**
+     * The dash's Map page: the map app full screen on its own, no strip (and no swapping to
+     * another map app). The foreground service keeps Bluetooth, GPS and the dash's models running
+     * behind it; Back in the map app comes back to the dash.
+     */
+    fun openMapPage(activity: Activity, app: Dash.MapApp): String? {
+        val pkg = installedPackage(activity, app) ?: return "${app.label} NOT INSTALLED"
+        if (strip != null) hideStrip(activity)
+        val intent = activity.packageManager.getLaunchIntentForPackage(pkg)!!
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(MOTONAV_EXTRA_STRIP_PX, 0)        // MotoNav: no strip, use the whole screen
+        val ctx = activity.applicationContext
+        val svc = Intent(ctx, StripService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc) else ctx.startService(svc)
+        return runCatching { activity.startActivity(intent); null }
+            .getOrElse { Log.w(TAG, "open $pkg failed", it); ctx.stopService(svc); "${app.label} WON'T OPEN" }
+    }
+
     // MotoNav's side of the strip handshake (au.motonav.app.DashStrip).
     private const val MOTONAV_PKG = "au.motonav.app"
     private const val MOTONAV_ACTION_STRIP = "au.motonav.app.action.DASH_STRIP"
@@ -323,7 +341,7 @@ class StripService : Service() {
         } else @Suppress("DEPRECATION") Notification.Builder(this)
         val n = b.setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("Husky701 dash")
-            .setContentText("Tacho strip on")
+            .setContentText("Dash running behind the map")
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
