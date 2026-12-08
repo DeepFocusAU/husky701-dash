@@ -233,16 +233,21 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
     private fun clockText(): String = String.format(Locale.US, "%02d:%02d", dash.now.hour, dash.now.minute)
 
     /** Title (orange) top left, clock top right, orange rule underneath. Optional centre text. */
-    private fun drawHeader(c: Canvas, title: String, centre: String? = null, centreCol: Int = text) {
+    private fun drawHeader(c: Canvas, title: String, centre: String? = null, centreCol: Int = text, phoneBattery: Boolean = false) {
         val base = H * 0.058f
         labels.textAlign = Paint.Align.LEFT
         labels.textSize = H * 0.030f
         labels.color = orange
         labels.isFakeBoldText = true
-        c.drawText(title, W * 0.06f, base, labels)
+        val titleW = if (phoneBattery) drawPhoneBattery(c, W * 0.06f, base) else {
+            c.drawText(title, W * 0.06f, base, labels)
+            labels.measureText(title)
+        }
+        labels.textSize = H * 0.030f
+        labels.isFakeBoldText = true
         if (dash.source == Dash.Source.SIM) {
             // made-up data: say so on every page
-            val x = W * 0.06f + labels.measureText(title) + W * 0.025f
+            val x = W * 0.06f + titleW + W * 0.025f
             labels.textSize = H * 0.020f
             val w = labels.measureText("SIM") + W * 0.03f
             rect.set(x, base - H * 0.024f, x + w, base + H * 0.002f)
@@ -271,6 +276,71 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
             floatArrayOf(0f, 0.15f, 0.85f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(W * 0.04f, H * 0.074f, W * 0.96f, H * 0.074f + 4f, fill)
         fill.shader = null
+    }
+
+    // ---- phone battery (main page header) ----
+    private var phoneBattPct = -1
+    private var phoneCharging = false
+    private var phoneBattReadMs = 0L
+
+    /** The phone's own battery, read from the sticky broadcast at most every 10 s. */
+    private fun readPhoneBattery() {
+        val now = SystemClock.elapsedRealtime()
+        if (phoneBattReadMs != 0L && now - phoneBattReadMs < 10_000) return
+        phoneBattReadMs = now
+        val b = runCatching { context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull() ?: return
+        val level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+        val scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+        phoneBattPct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        phoneCharging = b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+    }
+
+    /** Battery bar and % at [x], text baseline [base]. Returns the width it took. */
+    private fun drawPhoneBattery(c: Canvas, x: Float, base: Float): Float {
+        readPhoneBattery()
+        val pct = phoneBattPct
+        val bw = W * 0.11f
+        val bh = H * 0.022f
+        val top = base - H * 0.021f
+        val col = when {
+            pct < 0 -> label
+            pct <= 15 -> if (phoneCharging || flashOn()) red else faint
+            pct <= 30 -> amber
+            else -> sage
+        }
+        // body, fill and nub
+        rect.set(x, top, x + bw, top + bh)
+        stroke.color = label
+        stroke.strokeWidth = 2.5f
+        c.drawRoundRect(rect, bh * 0.2f, bh * 0.2f, stroke)
+        if (pct > 0) {
+            val inset = 4f
+            rect.set(x + inset, top + inset, x + inset + (bw - 2 * inset) * pct / 100f, top + bh - inset)
+            fill.color = col
+            c.drawRect(rect, fill)
+        }
+        fill.color = label
+        c.drawRect(x + bw, top + bh * 0.3f, x + bw + W * 0.008f, top + bh * 0.7f, fill)
+        // % (with a + while charging)
+        labels.textAlign = Paint.Align.LEFT
+        labels.textSize = H * 0.026f
+        labels.isFakeBoldText = true
+        labels.color = if (pct in 0..15 && !phoneCharging) col else text
+        val s = if (pct < 0) "--%" else "$pct%${if (phoneCharging) "+" else ""}"
+        val tx = x + bw + W * 0.022f
+        c.drawText(s, tx, base, labels)
+        labels.isFakeBoldText = false
+        return tx - x + labels.measureText(s)
+    }
+
+    /** Main page: the throttle map (MAP 1 / MAP 2), under the throttle bar. */
+    private fun drawThrottleMap(c: Canvas) {
+        labels.textAlign = Paint.Align.LEFT
+        labels.textSize = H * 0.026f
+        labels.isFakeBoldText = true
+        labels.color = canCol(orange)
+        c.drawText(if (!dash.canOk) "MAP -" else if (t.has(Telem.FLAG_MAP2)) "MAP 2" else "MAP 1", W * 0.42f, H * 0.725f, labels)
+        labels.isFakeBoldText = false
     }
 
     /** A value tile: small grey label, big white value, small unit. */
@@ -373,7 +443,7 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
 
     // ================================================================== Main
     private fun drawMain(c: Canvas) {
-        drawHeader(c, if (t.has(Telem.FLAG_MAP2)) "MAP 2" else "MAP 1")
+        drawHeader(c, "", phoneBattery = true)
         drawTacho(c)
         drawChips(c)
         drawGear(c)
@@ -381,6 +451,7 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         drawFuelGauge(c)
         drawBattery(c)
         if (dash.showThrottle) drawThrottle(c)
+        drawThrottleMap(c)
         drawSpeed(c)
         drawFooter(c)
     }

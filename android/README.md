@@ -12,7 +12,7 @@ Everything else is a touch button on the page. There are no tap sequences on the
 
 | Page | What it shows | Buttons |
 |---|---|---|
-| Main | Vertical tacho with peak hold and shift-up/down lights, map, status chips, gear, coolant, **fuel level and range**, battery, throttle, speed | – (swipe down for map view) |
+| Main | Phone battery bar and % (top left), vertical tacho with peak hold and shift-up/down lights, throttle map (MAP 1 / MAP 2, under the throttle bar), status chips, gear, coolant, **fuel level and range**, battery, throttle, speed | – (swipe down for map view) |
 | Fuel | Range (amber under 60 km, steady red under 10 % of a full tank's range, flashing red under 5 %), tank gauge, average and current L/100 (L/h when stopped), used and km since fill-up, learned factor | **FILL UP** (at any speed): FULL TANK / AMOUNT (AMOUNT can go below zero for fuel taken out, down to what's in the tank), litres with −1 −0.1 +0.1 +1, or **tap the number to type it exactly** (to 0.01 L, for calibration), CANCEL / SAVE |
 | Trip | Today and Since refuel: distance, fuel, L/100, riding time, average and maximum speed | – |
 | Tyres | Front and rear pressure, temperature, reading age, sensor battery (FOBO Bike 2, TPMSII, ITPMS, SYTPMS caps) | **PAIR SENSORS**: tap a sensor in the list, then SET FRONT / SET REAR, SKIP or CANCEL |
