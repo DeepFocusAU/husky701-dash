@@ -41,8 +41,9 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
     private val bgTop = Color.rgb(36, 50, 57)
     private val bgBottom = Color.rgb(10, 16, 19)
     private val text = Color.WHITE
-    private val label = Color.rgb(150, 165, 168)
-    private val faint = Color.rgb(70, 86, 90)
+    // L/Power: labels, scales and outlines dimmer (fewer lit OLED pixels); the readings stay white
+    private val label get() = if (dash.lowPower) Color.rgb(88, 92, 94) else Color.rgb(150, 165, 168)
+    private val faint get() = if (dash.lowPower) Color.rgb(40, 44, 46) else Color.rgb(70, 86, 90)
     private val panel = Color.argb(120, 8, 14, 17)
     private val orange = Color.rgb(242, 160, 30)
     private val sage = Color.rgb(196, 210, 186)

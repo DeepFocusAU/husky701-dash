@@ -66,6 +66,7 @@ Warnings show on the strip too. The rest of the screen is the map app, and it ta
 The last step of the brightness cycle (1/3 -> 2/3 -> 3/3 -> **L/P** -> 1/3). It comes on by itself when the phone battery drops below 25 % and goes off again at 30 %; stepping out of it by hand keeps it off until the battery recovers. It does not change the brightness. The main page header shows an outlined **L/P** tag while it's on.
 
 - Black background and a monochrome (grey) dash, on the dash and the tacho strip. On the Note 10's OLED screen black pixels draw no power. Warning banners stay in colour.
+- Labels, scales and outlines are dimmer grey; the readings (speed, gear, clock, values) stay white.
 - The dash redraws 20 times a second instead of every screen frame, and asks for 60 Hz (the S23 FE's screen runs at up to 120 Hz).
 - Tyre sensor scans run in short bursts.
 - MotoNav follows it (sent with every launch and on every change): its map goes dark (inverted, black paper) and draws at most 15 frames a second. Without the dash, MotoNav uses the same 25 % battery rule itself.
