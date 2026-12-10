@@ -331,7 +331,7 @@ class ModelsTest {
         val seen = mutableListOf<String>()
         repeat(5) { seen.add(d.brightnessText); d.stepBrightness(); now += 20; d.tick() }
         assertEquals(listOf("1/3", "2/3", "3/3", "L/P", "1/3"), seen)
-        d.stepBrightness(); d.stepBrightness(); d.stepBrightness()   // to L/P again
+        d.stepBrightness(); d.stepBrightness()                      // 2/3 -> 3/3 -> L/P again
         now += 20; d.tick()
         assertTrue(d.lowPower)
         assertEquals(true, p.lowPowerApplied)
