@@ -68,6 +68,7 @@ The last step of the brightness cycle (1/3 -> 2/3 -> 3/3 -> **L/P** -> 1/3). It 
 - Black background and a monochrome (grey) dash, on the dash and the tacho strip. On the Note 10's OLED screen black pixels draw no power. Warning banners stay in colour.
 - The dash redraws 20 times a second instead of every screen frame, and asks for 60 Hz (the S23 FE's screen runs at up to 120 Hz).
 - Tyre sensor scans run in short bursts.
+- MotoNav follows it (sent with every launch and on every change): its map goes dark (inverted, black paper) and draws at most 15 frames a second. Without the dash, MotoNav uses the same 25 % battery rule itself.
 
 - The clock, the trip's day change and night dimming (19:00 to 06:30) use the phone's clock and time zone.
 - In SIM mode the simulated route is used instead, so the map can be tried on the bench.

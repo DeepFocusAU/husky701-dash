@@ -74,8 +74,9 @@ class MainActivity : Activity(), Dash.Platform {
             return battPct
         }
 
-    /** L/Power: slower tyre scans, and 60 Hz (the S23 FE's screen runs at up to 120). */
+    /** L/Power: slower tyre scans, 60 Hz (the S23 FE's screen runs at up to 120), and MotoNav's dark map. */
     override fun applyLowPower(on: Boolean) {
+        SplitScreen.setLowPower(this, on)
         if (::tpmsScanner.isInitialized) tpmsScanner.lowPower = on
         window.attributes = window.attributes.apply { preferredDisplayModeId = if (on) lowRefreshModeId() else 0 }
     }

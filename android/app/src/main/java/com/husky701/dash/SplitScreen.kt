@@ -68,6 +68,7 @@ object SplitScreen {
             removeCap(activity)
             intent.putExtra(MOTONAV_EXTRA_STRIP_PX, stripHeight(activity))
         }
+        intent.putExtra(MOTONAV_EXTRA_LOW_POWER, lowPower)
         return runCatching { activity.startActivity(intent, opts.toBundle()); null }
             .getOrElse { Log.w(TAG, "open $pkg failed", it); setExpanded(activity, true); "${app.label} WON'T OPEN" }
     }
@@ -83,6 +84,7 @@ object SplitScreen {
         val intent = activity.packageManager.getLaunchIntentForPackage(pkg)!!
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(MOTONAV_EXTRA_STRIP_PX, 0)        // MotoNav: no strip, use the whole screen
+            .putExtra(MOTONAV_EXTRA_LOW_POWER, lowPower)
         val ctx = activity.applicationContext
         val svc = Intent(ctx, StripService::class.java)
         if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc) else ctx.startService(svc)
@@ -94,6 +96,20 @@ object SplitScreen {
     private const val MOTONAV_PKG = "au.motonav.app"
     private const val MOTONAV_ACTION_STRIP = "au.motonav.app.action.DASH_STRIP"
     private const val MOTONAV_EXTRA_STRIP_PX = "au.motonav.app.extra.DASH_STRIP_PX"
+    // MotoNav's side of L/Power (au.motonav.app.LowPower): dark map and fewer frames.
+    private const val MOTONAV_ACTION_LOW_POWER = "au.motonav.app.action.LOW_POWER"
+    private const val MOTONAV_EXTRA_LOW_POWER = "au.motonav.app.extra.LOW_POWER_ON"
+
+    /** The dash's L/Power, sent to MotoNav with every launch and whenever it changes. */
+    var lowPower = false
+        private set
+
+    fun setLowPower(ctx: Context, on: Boolean) {
+        lowPower = on
+        runCatching {
+            ctx.sendBroadcast(Intent(MOTONAV_ACTION_LOW_POWER).setPackage(MOTONAV_PKG).putExtra(MOTONAV_EXTRA_LOW_POWER, on))
+        }
+    }
 
     /** Tells MotoNav how much of the bottom of the screen the strip covers (0 = none). */
     private fun tellMotoNav(ctx: Context, px: Int) {
