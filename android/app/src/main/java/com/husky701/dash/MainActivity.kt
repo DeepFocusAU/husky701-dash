@@ -53,6 +53,42 @@ class MainActivity : Activity(), Dash.Platform {
         get() = prefs.getInt("brightness", DashConfig.BRIGHTNESS_DEFAULT).coerceIn(0, DashConfig.BRIGHTNESS_LEVELS.size - 1)
         set(v) { prefs.edit().putInt("brightness", v).apply() }
 
+    override var lowPowerManual: Boolean
+        get() = prefs.getBoolean("lowPower", false)
+        set(v) { prefs.edit().putBoolean("lowPower", v).apply() }
+
+    private var battPct = -1
+    private var battReadMs = 0L
+    /** From the sticky battery broadcast, at most every 10 s. */
+    override val phoneBatteryPct: Int
+        get() {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (battReadMs == 0L || now - battReadMs >= 10_000) {
+                battReadMs = now
+                registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { b ->
+                    val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                    battPct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+                }
+            }
+            return battPct
+        }
+
+    /** L/Power: slower tyre scans, and 60 Hz (the S23 FE's screen runs at up to 120). */
+    override fun applyLowPower(on: Boolean) {
+        if (::tpmsScanner.isInitialized) tpmsScanner.lowPower = on
+        window.attributes = window.attributes.apply { preferredDisplayModeId = if (on) lowRefreshModeId() else 0 }
+    }
+
+    /** The display mode with this resolution and the lowest refresh rate, or 0 (no preference). */
+    private fun lowRefreshModeId(): Int {
+        @Suppress("DEPRECATION") val d = windowManager.defaultDisplay
+        val cur = d.mode
+        return d.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && it.refreshRate >= 59f }
+            .minByOrNull { it.refreshRate }?.modeId ?: 0
+    }
+
     override val applianceText: String get() = Appliance.describe(this)
 
     override var mapAppName: String

@@ -23,6 +23,12 @@ class Dash(
         val applianceText: String
         var sourceName: String
         var brightnessIndex: Int
+        /** L/Power chosen by hand in the brightness cycle, kept across restarts. */
+        var lowPowerManual: Boolean
+        /** The phone's battery in %, or -1 if unknown. */
+        val phoneBatteryPct: Int
+        /** L/Power turned on or off: radios and refresh rate follow. */
+        fun applyLowPower(on: Boolean)
         var mapAppName: String
         /** Main page shows the throttle bar (Diagnostics toggle, kept across restarts). */
         var showThrottle: Boolean
@@ -107,6 +113,9 @@ class Dash(
     private var manualBright = false
     private var lastNight: Boolean? = null
     private var lastBrightness = -1f
+    private var lowBattery = false          // phone battery under LOW_POWER_AUTO_PCT
+    private var autoDismissed = false       // stepped out of auto L/Power: stays off until the battery recovers
+    private var lastLowPower: Boolean? = null
 
     init { applySource() }
 
@@ -163,6 +172,7 @@ class Dash(
             if (keyOnSinceMs == 0L) keyOnSinceMs = nowMs
         } else keyOnSinceMs = 0L
 
+        updateLowPower()
         updateBrightness()
         pickAlert(t, nowMs)
 
@@ -265,7 +275,7 @@ class Dash(
             if (v != null && f.editing) f.editSetLitres(v)
         }
     }
-    val brightnessText get() = "${platform.brightnessIndex + 1}/${DashConfig.BRIGHTNESS_LEVELS.size}"
+    val brightnessText get() = if (lowPower) "L/P" else "${platform.brightnessIndex + 1}/${DashConfig.BRIGHTNESS_LEVELS.size}"
 
     // ------------------------------------------------------------ taps
     fun onTaps(nIn: Int) {
@@ -361,10 +371,55 @@ class Dash(
         }
     }
 
+    /**
+     * 3 taps or the BRIGHT button: 1/3 -> 2/3 -> 3/3 -> L/P -> 1/3. L/Power keeps the brightness
+     * it was on (3/3 when stepped into) and changes the look instead: see [lowPower].
+     */
     fun stepBrightness() {
-        platform.brightnessIndex = (platform.brightnessIndex + 1) % DashConfig.BRIGHTNESS_LEVELS.size
+        val last = DashConfig.BRIGHTNESS_LEVELS.size - 1
+        when {
+            lowPower -> {
+                // out of L/Power, by hand or auto: back to the dimmest level
+                platform.lowPowerManual = false
+                if (lowBattery) autoDismissed = true
+                platform.brightnessIndex = 0
+                showToast("BRIGHTNESS 1/${DashConfig.BRIGHTNESS_LEVELS.size}")
+            }
+            platform.brightnessIndex >= last -> {
+                platform.lowPowerManual = true
+                showToast("L/POWER ON")
+            }
+            else -> {
+                platform.brightnessIndex = platform.brightnessIndex + 1
+                showToast("BRIGHTNESS ${platform.brightnessIndex + 1}/${DashConfig.BRIGHTNESS_LEVELS.size}")
+            }
+        }
         manualBright = true
-        showToast("BRIGHTNESS ${platform.brightnessIndex + 1}/${DashConfig.BRIGHTNESS_LEVELS.size}")
+        updateLowPower()
+    }
+
+    /**
+     * L/Power: black background, monochrome dash, fewer redraws, slower tyre scans.
+     * Brightness is not touched. On by hand (brightness cycle) or by itself when the phone
+     * battery drops below LOW_POWER_AUTO_PCT; the auto one ends when it's back above LOW_POWER_AUTO_OFF_PCT.
+     */
+    val lowPower get() = platform.lowPowerManual || (lowBattery && !autoDismissed)
+    /** L/Power is on because of the battery, not by hand. */
+    val lowPowerAuto get() = lowPower && !platform.lowPowerManual
+
+    private fun updateLowPower() {
+        val pct = platform.phoneBatteryPct
+        if (pct in 0 until DashConfig.LOW_POWER_AUTO_PCT) {
+            if (!lowBattery) { lowBattery = true; autoDismissed = false }
+        } else if (pct < 0 || pct >= DashConfig.LOW_POWER_AUTO_OFF_PCT) {
+            lowBattery = false; autoDismissed = false
+        }
+        val on = lowPower
+        if (on != lastLowPower) {
+            if (lastLowPower != null && on && !platform.lowPowerManual) showToast("BATTERY $pct% - L/POWER ON")
+            lastLowPower = on
+            platform.applyLowPower(on)
+        }
     }
 
     /** SIM data must never reach the real fuel, trip or battery records. */
