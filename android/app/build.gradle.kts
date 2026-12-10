@@ -11,8 +11,8 @@ android {
         applicationId = "com.husky701.dash"
         minSdk = 28          // Note 10 shipped with Android 9, runs up to Android 12
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
     buildFeatures { buildConfig = true }
 

@@ -13,6 +13,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -39,8 +41,9 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
     private val bgTop = Color.rgb(36, 50, 57)
     private val bgBottom = Color.rgb(10, 16, 19)
     private val text = Color.WHITE
-    private val label = Color.rgb(150, 165, 168)
-    private val faint = Color.rgb(70, 86, 90)
+    // L/Power: labels, scales and outlines dimmer (fewer lit OLED pixels); the readings stay white
+    private val label get() = if (dash.lowPower) Color.rgb(88, 92, 94) else Color.rgb(150, 165, 168)
+    private val faint get() = if (dash.lowPower) Color.rgb(40, 44, 46) else Color.rgb(70, 86, 90)
     private val panel = Color.argb(120, 8, 14, 17)
     private val orange = Color.rgb(242, 160, 30)
     private val sage = Color.rgb(196, 210, 186)
@@ -73,8 +76,22 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         override fun run() {
             dash.tick()
             invalidate()
-            postOnAnimation(this)
+            // L/Power: a few redraws a second instead of every screen frame
+            if (dash.lowPower) postDelayed(this, DashConfig.LOW_POWER_FRAME_MS) else postOnAnimation(this)
         }
+    }
+
+    /**
+     * L/Power look: everything drawn through this goes grey (brightened a little, so dim colours
+     * like the red zone stay readable), on plain black. On the Note 10's OLED black pixels are off.
+     */
+    private val monoPaint = Paint().apply {
+        val g = 1.25f
+        colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+            0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
+            0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
+            0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f)))
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); postOnAnimation(frameLoop) }
@@ -199,13 +216,17 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawRect(0f, 0f, W, H, bgPaint)
+        val low = dash.lowPower
+        if (low) c.drawColor(Color.BLACK) else c.drawRect(0f, 0f, W, H, bgPaint)
         buttons.clear()
         // behind the map window the activity draws plain background; the overlay draws the dash
         if (SplitScreen.showing && !SplitScreen.isOverlay(this)) return
-        c.drawRect(0f, 0f, W, H, glowPaint)
+        if (!low) c.drawRect(0f, 0f, W, H, glowPaint)
+        // L/Power: the dash in grey; warnings stay in colour on top (drawn after the restore)
+        val layer = if (low) c.saveLayer(null, monoPaint) else -1
         if (compact) {
             drawCompact(c)
+            if (layer >= 0) c.restoreToCount(layer)
             dash.alert?.let { drawAlert(c, it) }
             dash.toast?.let { drawToast(c, it) }
             return
@@ -225,6 +246,7 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         }
         if (dash.fuel.editing) drawFuelEditor(c)
         if (dash.tpms.pairing) drawPairing(c)
+        if (layer >= 0) c.restoreToCount(layer)
         dash.alert?.let { drawAlert(c, it) }
         dash.toast?.let { drawToast(c, it) }
     }
@@ -245,9 +267,10 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
         }
         labels.textSize = H * 0.030f
         labels.isFakeBoldText = true
+        var chipX = W * 0.06f + titleW + W * 0.025f
         if (dash.source == Dash.Source.SIM) {
             // made-up data: say so on every page
-            val x = W * 0.06f + titleW + W * 0.025f
+            val x = chipX
             labels.textSize = H * 0.020f
             val w = labels.measureText("SIM") + W * 0.03f
             rect.set(x, base - H * 0.024f, x + w, base + H * 0.002f)
@@ -255,6 +278,18 @@ class DashView(context: Context, private val dash: Dash) : View(context) {
             c.drawRoundRect(rect, H * 0.006f, H * 0.006f, fill)
             labels.color = Color.BLACK
             c.drawText("SIM", x + W * 0.015f, base - H * 0.004f, labels)
+            chipX += w + W * 0.02f
+        }
+        if (phoneBattery && dash.lowPower) {
+            // L/Power on: outlined chip (an outline lights fewer pixels than a filled one)
+            labels.textSize = H * 0.020f
+            val w = labels.measureText("L/P") + W * 0.03f
+            rect.set(chipX, base - H * 0.024f, chipX + w, base + H * 0.002f)
+            stroke.color = text
+            stroke.strokeWidth = 2.5f
+            c.drawRoundRect(rect, H * 0.006f, H * 0.006f, stroke)
+            labels.color = text
+            c.drawText("L/P", chipX + W * 0.015f, base - H * 0.004f, labels)
         }
         labels.isFakeBoldText = false
 

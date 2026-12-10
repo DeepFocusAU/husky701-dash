@@ -67,6 +67,11 @@ object DashConfig {
     // ---- screen ----
     val BRIGHTNESS_LEVELS = floatArrayOf(0.15f, 0.5f, 1.0f)   // cycled with 3 taps
     const val BRIGHTNESS_DEFAULT = 2
+    /** L/Power comes on by itself below this phone battery %, and goes off again at or above the second. */
+    const val LOW_POWER_AUTO_PCT = 25
+    const val LOW_POWER_AUTO_OFF_PCT = 30
+    /** L/Power: the dash redraws at most this often (normal: every screen frame, 60-120 a second). */
+    const val LOW_POWER_FRAME_MS = 50L
     const val ALARM_FLASH_MS = 250L
     /** Shift-up / shift-down light: on and off this long each (5 flashes a second). */
     const val SHIFT_FLASH_MS = 100L

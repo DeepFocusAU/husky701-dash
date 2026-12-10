@@ -17,7 +17,7 @@ Everything else is a touch button on the page. There are no tap sequences on the
 | Trip | Today and Since refuel: distance, fuel, L/100, riding time, average and maximum speed | – |
 | Tyres | Front and rear pressure, temperature, reading age, sensor battery (FOBO Bike 2, TPMSII, ITPMS, SYTPMS caps) | **PAIR SENSORS**: tap a sensor in the list, then SET FRONT / SET REAR, SKIP or CANCEL |
 | Map | [MotoNav](https://github.com/DeepFocusAU/motonav), full screen on its own, with all its features (topo maps, offline routing, turn-by-turn, tracks). The dash has no map, waypoints or compass of its own any more | – |
-| Diagnostics | Link, Bluetooth, GPS sources, battery cranking history, tyre sensors heard | **LIVE \| SIM** data source (the lit half is in use, tap the other to switch; every page header shows an orange SIM tag in SIM). The CAN node follows over Bluetooth: in SIM it sends its made-up test data to the ESP32 dash too, and the "node sending" line shows what it's sending (amber if it doesn't match), **THROTTLE ON / OFF** (shows or hides the throttle bar on the main page, kept across restarts), **NODE UPDATE** (tap: starts the CAN node's Wi-Fi update mode, engine off; hold: the Wi-Fi name and password it joins, home Wi-Fi or the phone hotspot; the "update" line shows the status, see [can-node](../can-node/README.md#over-the-air-updates)), **BRIGHT** level, **EXIT APP** (tap twice: closes the dash; in appliance mode it unpins it like maintenance), **SETTINGS** (tap twice: maintenance) |
+| Diagnostics | Link, Bluetooth, GPS sources, battery cranking history, tyre sensors heard | **LIVE \| SIM** data source (the lit half is in use, tap the other to switch; every page header shows an orange SIM tag in SIM). The CAN node follows over Bluetooth: in SIM it sends its made-up test data to the ESP32 dash too, and the "node sending" line shows what it's sending (amber if it doesn't match), **THROTTLE ON / OFF** (shows or hides the throttle bar on the main page, kept across restarts), **NODE UPDATE** (tap: starts the CAN node's Wi-Fi update mode, engine off; hold: the Wi-Fi name and password it joins, home Wi-Fi or the phone hotspot; the "update" line shows the status, see [can-node](../can-node/README.md#over-the-air-updates)), **BRIGHT** level (1/3, 2/3, 3/3, L/P: see [L/Power](#lpower-low-power-mode)), **EXIT APP** (tap twice: closes the dash; in appliance mode it unpins it like maintenance), **SETTINGS** (tap twice: maintenance) |
 
 **No link / no CAN data:**
 - **NO LINK** shows on Main when no frames come from the node.
@@ -61,6 +61,16 @@ Warnings show on the strip too. The rest of the screen is the map app, and it ta
 
 **GPS and time come from the phone.**
 - Position, speed and course come from the Note 10's own GNSS, which is much better than the node's NEO-6M. The node's GPS is only used if the phone has no fix.
+## L/Power (low power mode)
+
+The last step of the brightness cycle (1/3 -> 2/3 -> 3/3 -> **L/P** -> 1/3). It comes on by itself when the phone battery drops below 25 % and goes off again at 30 %; stepping out of it by hand keeps it off until the battery recovers. It does not change the brightness. The main page header shows an outlined **L/P** tag while it's on.
+
+- Black background and a monochrome (grey) dash, on the dash and the tacho strip. On the Note 10's OLED screen black pixels draw no power. Warning banners stay in colour.
+- Labels, scales and outlines are dimmer grey; the readings (speed, gear, clock, values) stay white.
+- The dash redraws 20 times a second instead of every screen frame, and asks for 60 Hz (the S23 FE's screen runs at up to 120 Hz).
+- Tyre sensor scans run in short bursts.
+- MotoNav follows it (sent with every launch and on every change): its map goes dark (inverted, black paper) and draws at most 15 frames a second. Without the dash, MotoNav uses the same 25 % battery rule itself.
+
 - The clock, the trip's day change and night dimming (19:00 to 06:30) use the phone's clock and time zone.
 - In SIM mode the simulated route is used instead, so the map can be tried on the bench.
 

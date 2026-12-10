@@ -178,10 +178,19 @@ class TpmsScanner(private val context: Context, private val model: TpmsModel) {
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
         val scanner = bm.adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner
         if (scanner == null) { main.postDelayed({ start() }, 5000); return }
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build()
+        val mode = if (lowPower) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED
+        val settings = ScanSettings.Builder().setScanMode(mode).build()
         scanner.startScan(null, settings, cb)
         running = true
     }
+
+    /** L/Power: scan in short bursts. Readings come less often; a sensor is only stale after TPMS_STALE_S. */
+    var lowPower = false
+        set(v) {
+            if (v == field) return
+            field = v
+            if (running) { stop(); start() }
+        }
 
     fun stop() {
         if (!running) return

@@ -147,6 +147,10 @@ class ModelsTest {
         override val applianceText = "test"
         override var sourceName = "SIM"
         override var brightnessIndex = 2
+        override var lowPowerManual = false
+        override var phoneBatteryPct = 80
+        var lowPowerApplied: Boolean? = null
+        override fun applyLowPower(on: Boolean) { lowPowerApplied = on }
         override var showThrottle = true
         override var mapAppName = "MOTONAV"
         var split: Dash.MapApp? = null
@@ -311,9 +315,62 @@ class ModelsTest {
         val d = makeDash(hour = 22, platform = p)
         now += 20; d.tick()
         assertEquals(DashConfig.NIGHT_LEVEL, p.level, 0.001f)
-        d.onTaps(3)                                             // manual brightness wins until day comes
+        d.onTaps(3)                                             // manual wins until day comes: 3/3 -> L/P,
+        now += 20; d.tick()                                     // which keeps the 3/3 brightness
+        assertEquals(DashConfig.BRIGHTNESS_LEVELS[2], p.level, 0.001f)
+        d.onTaps(3)                                             // L/P -> 1/3
         now += 20; d.tick()
         assertEquals(DashConfig.BRIGHTNESS_LEVELS[0], p.level, 0.001f)
+    }
+
+    @Test fun lowPowerInBrightnessCycle() {
+        val p = FakePlatform().apply { brightnessIndex = 0 }
+        val d = makeDash(platform = p)
+        now += 20; d.tick()
+        assertEquals(false, p.lowPowerApplied)
+        val seen = mutableListOf<String>()
+        repeat(5) { seen.add(d.brightnessText); d.stepBrightness(); now += 20; d.tick() }
+        assertEquals(listOf("1/3", "2/3", "3/3", "L/P", "1/3"), seen)
+        d.stepBrightness(); d.stepBrightness()                      // 2/3 -> 3/3 -> L/P again
+        now += 20; d.tick()
+        assertTrue(d.lowPower)
+        assertEquals(true, p.lowPowerApplied)
+        assertTrue(p.lowPowerManual)                             // kept across restarts
+        assertEquals(DashConfig.BRIGHTNESS_LEVELS[2], p.level, 0.001f)   // brightness untouched
+    }
+
+    @Test fun lowPowerComesOnBelow25Percent() {
+        val p = FakePlatform().apply { brightnessIndex = 1 }
+        val d = makeDash(platform = p)
+        now += 20; d.tick()
+        assertFalse(d.lowPower)
+        p.phoneBatteryPct = 24
+        now += 20; d.tick()
+        assertTrue(d.lowPower)
+        assertTrue(d.lowPowerAuto)
+        assertEquals(true, p.lowPowerApplied)
+        assertEquals(DashConfig.BRIGHTNESS_LEVELS[1], p.level, 0.001f)   // brightness untouched
+        assertEquals("L/P", d.brightnessText)
+        p.phoneBatteryPct = 27                                   // charging back up: stays on until 30 %
+        now += 20; d.tick()
+        assertTrue(d.lowPower)
+        p.phoneBatteryPct = 30
+        now += 20; d.tick()
+        assertFalse(d.lowPower)
+        assertEquals(false, p.lowPowerApplied)
+        // stepped out by hand while low: stays off until the battery recovers and drops again
+        p.phoneBatteryPct = 20
+        now += 20; d.tick()
+        assertTrue(d.lowPower)
+        d.stepBrightness()
+        now += 20; d.tick()
+        assertFalse(d.lowPower)
+        p.phoneBatteryPct = 18
+        now += 20; d.tick()
+        assertFalse(d.lowPower)
+        p.phoneBatteryPct = 35; now += 20; d.tick()
+        p.phoneBatteryPct = 22; now += 20; d.tick()
+        assertTrue(d.lowPower)
     }
 
     @Test fun simRideRunsAllModels() {
